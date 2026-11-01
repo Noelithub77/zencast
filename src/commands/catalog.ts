@@ -34,7 +34,6 @@ import {
 } from "@/browser/folders"
 import { editPinnedUrl, replacePinnedUrl, resetPinnedTab, toggleEssential, togglePin } from "@/browser/pins"
 import { transferSession, wipeTab } from "@/browser/session"
-import { canCopy, isPageFocused, pageHasSelection } from "@/browser/window"
 import { activeWorkspaceId, listWorkspaces, moveTabAndFollow, switchWorkspace } from "@/browser/workspaces"
 import { toggleKeySheet } from "@/palette/store"
 import { bookmarkFolderCommands } from "./bookmark-folders"
@@ -382,13 +381,7 @@ const CORE: Command[] = [
     section: "Containers",
     icon: UserGroupIcon,
     keywords: "new tab identity",
-    // Ctrl+C opens the picker only when there is nothing to copy; with a selection it still copies.
-    defaultKeys: ["ctrl+c"],
-    keysWhen: ({ win }) => isPageFocused(win) || !canCopy(win),
-    run: async (ctx): Promise<ListView | void> => {
-      if (isPageFocused(ctx.win) && (await pageHasSelection(ctx.win))) return ctx.win.goDoCommand("cmd_copy")
-      return containerPicker(ctx)
-    },
+    run: (ctx): ListView => containerPicker(ctx),
   },
   {
     // One key for this tab: reopen it in another container, or take its signed-in session along.

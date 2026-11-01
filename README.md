@@ -117,7 +117,6 @@ A site's own shortcuts win: on GitHub, `Ctrl+K` is GitHub's search. A key the pa
 | `Alt+Shift+1…9` | Move the tab to space 1…9 |
 | `Alt+P` | Pin or unpin the tab; `Alt+Shift+P` sets its pinned URL to the current page |
 | `Ctrl+Shift+N` | New folder, or a subfolder of the current tab's folder |
-| `Ctrl+C` | Open in a container, when nothing is selected to copy |
 | `Alt+Shift+C` | Move the tab to a container; `Ctrl+Enter` takes its signed-in session along |
 | `Alt+Shift+W` | Reset the tab's site data and history |
 | `Alt+S` | Past sessions |
@@ -151,7 +150,6 @@ These defaults are my own setup, built around how I use Zen, and some of them re
 | `Alt+1…9` | Select tab 1…9 on Linux (Zencast switches space, only while that space exists) |
 | `Ctrl+K` | Focus web search |
 | `Ctrl+Shift+N` | New unsynced window |
-| `Ctrl+C` | Copy, only when nothing is selected |
 
 Change any of them in settings (`Ctrl+Shift+,`, or the gear on Zencast's card in Sine).
 

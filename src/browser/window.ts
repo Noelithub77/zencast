@@ -20,19 +20,6 @@ export function runCommandElement(win: Window, id: string): boolean {
   return true
 }
 
-/** True when a web page has focus rather than a field in Zen's own interface. */
-export function isPageFocused(win: Window): boolean {
-  return win.document.commandDispatcher.focusedElement === win.gBrowser.selectedBrowser
-}
-
-/**
- * True when Ctrl+C would copy from a field in Zen's interface, such as the address bar. Pages are
- * not covered: Firefox reports copy as always enabled for them, so ask `pageHasSelection` instead.
- */
-export function canCopy(win: Window): boolean {
-  return win.document.commandDispatcher.getControllerForCommand("cmd_copy")?.isCommandEnabled("cmd_copy") ?? false
-}
-
 const SELECTION_TIMEOUT_MS = 250
 
 /**
@@ -57,9 +44,6 @@ export function selectedText(win: Window): Promise<string | null> {
     finder.getInitialSelection()
   })
 }
-
-/** Whether any text is selected; a page that does not answer counts as selected, so Ctrl+C still copies. */
-export const pageHasSelection = async (win: Window) => (await selectedText(win)) !== ""
 
 export function systemPrincipal(): nsIPrincipal {
   return Services.scriptSecurityManager.getSystemPrincipal()

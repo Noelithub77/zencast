@@ -349,26 +349,25 @@ const SCENARIOS: Scenario[] = [
       return { ok, detail: (closedTarget ? "ctrl+w closed the result" : "ctrl+w: target " + (target.isConnected ? "open" : "closed") + ", current " + (current.isConnected ? "open" : "closed")) + "; ctrl+l " + (urlbar ? "focused the address bar" : open ? "held" : "closed the palette") }`,
   },
   {
-    name: "ctrl+c opens the container picker only when nothing is selected",
+    name: "ctrl+c copies the selection and never opens the palette",
     body: String.raw`${READY}
       const tab = newTab("data:text/html,<title>Copy</title><p>Some text to copy</p>")
       await until(() => tab.label === "Copy")
       gBrowser.selectedBrowser.focus()
       await sleep(100)
-      press("ctrl+c", document.documentElement)
-      const picker = await until(() => paletteOpen() && resultTitles().length > 0, 2000).catch(() => false)
-      await dismiss()
-      gBrowser.selectedBrowser.focus()
+      pressTrusted("ctrl+c")
+      await sleep(300)
+      const idle = !paletteOpen()
       goDoCommand("cmd_selectAll")
       await sleep(100)
-      press("ctrl+c", document.documentElement)
+      pressTrusted("ctrl+c")
       await sleep(300)
       const opened = paletteOpen()
       if (opened) await dismiss()
       const clip = await navigator.clipboard.readText().catch((e) => "unreadable: " + e)
       gBrowser.removeTab(tab)
       const copied = !opened && clip.includes("Some text to copy")
-      return { ok: !!picker && copied, detail: (picker ? "no selection: picker" : "no selection: nothing") + "; with selection: " + (opened ? "picker" : "clipboard " + JSON.stringify(clip.slice(0, 30))) }`,
+      return { ok: idle && copied, detail: (idle ? "no selection: nothing" : "no selection: palette") + "; with selection: " + (opened ? "palette" : "clipboard " + JSON.stringify(clip.slice(0, 30))) }`,
   },
   {
     name: "ctrl+space c moves the tab to a container and reopens its page there",

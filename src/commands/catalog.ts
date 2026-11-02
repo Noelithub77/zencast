@@ -217,16 +217,14 @@ const CORE: Command[] = [
   },
   {
     id: "pin.replaceUrl",
-    title: "Set pinned URL to this page",
+    title: "Set pinned URL to current URL",
     section: "Pins",
     icon: Link01Icon,
-    keywords: "replace change update pin url",
+    keywords: "replace change update pin url this page",
     defaultKeys: ["alt+shift+p"],
     when: isPinned,
-    run: ({ win, tab, ui }) => {
-      replacePinnedUrl(win, tab)
-      ui.toast("Pinned URL updated")
-    },
+    // Zen shows its own toast.
+    run: ({ win, tab }) => replacePinnedUrl(win, tab),
   },
   {
     id: "pin.reset",

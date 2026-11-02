@@ -71,13 +71,18 @@ async function sessionsView(ctx: CommandContext): Promise<ListView | void> {
     placeholder: "Session",
     items: sessions.map((session) => ({
       id: `session:${session.start}`,
+      // Newest first, never reordered by how often a session was opened.
+      transient: true,
       title: sessionTime(session.start),
       subtitle: `${plural(session.windows.length, "window")} · ${plural(tabCount(session), "tab")}`,
       section: "Sessions",
       icon: { kind: "icon", icon: Clock01Icon },
       accessory: session.start === current ? "Now" : undefined,
       accessoryColor: "var(--mint)",
-      actions: [{ id: "show", title: "Show", run: () => sessionView(ctx, session) }],
+      actions: [
+        { id: "show", title: "Show", run: () => sessionView(ctx, session) },
+        { id: "all", title: "Open all here", keys: "ctrl+enter", run: () => openSavedTabs(ctx.win, session.windows.flatMap((win) => win.tabs), true) },
+      ],
     })),
   }
 }

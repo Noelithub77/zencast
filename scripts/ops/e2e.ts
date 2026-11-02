@@ -701,6 +701,31 @@ const SCENARIOS: Scenario[] = [
       }`,
   },
   {
+    name: "the root search lists live history under web and history, above the settings search",
+    body: String.raw`${READY}
+      const { PlacesUtils } = ChromeUtils.importESModule("resource://gre/modules/PlacesUtils.sys.mjs")
+      const url = "https://zenquoll.example/notes"
+      await PlacesUtils.history.insert({ url, title: "Zenquoll notes", visits: [{ date: new Date(Date.now() - 86_400_000) }] })
+      const headings = () => [...shadow().querySelectorAll("[cmdk-group-heading]:not([hidden])")].map((h) => h.textContent)
+      try {
+        press("ctrl+k", document.documentElement)
+        await until(paletteOpen)
+        typeQuery("zenquoll")
+        const row = await until(() => [...shadow().querySelectorAll("[cmdk-item]")].find((item) => item.textContent.includes("Zenquoll notes")), 3000).catch(() => null)
+        const order = headings()
+        const merged = order.indexOf("Web and history")
+        const settings = order.indexOf("Settings")
+        const marked = !!row && row.textContent.includes("Yesterday")
+        return {
+          ok: !!row && marked && merged >= 0 && settings > merged && !order.includes("Web"),
+          detail: (row ? "history row " + (marked ? "marked Yesterday" : "unmarked") : "no history row") + "; sections: " + order.join(", "),
+        }
+      } finally {
+        await dismiss().catch(() => {})
+        await PlacesUtils.history.remove(url)
+      }`,
+  },
+  {
     name: "a page's own shortcut wins over a zencast key, an unused one comes back to zencast, and ctrl+t always opens the palette",
     body: String.raw`${READY}
       // The page claims Ctrl+K and Ctrl+T; Firefox never gives it Ctrl+T.
@@ -972,6 +997,56 @@ const SCENARIOS: Scenario[] = [
       }`,
   },
   {
+    name: "sessions read as three-letter days, newest first even after one is opened, and ctrl+enter restores a whole session",
+    body: String.raw`${READY}
+      const dir = PathUtils.join(PathUtils.profileDir, "zencast", "sessions")
+      await IOUtils.makeDirectory(dir, { ignoreExisting: true, createAncestors: true })
+      const DAY = 86_400_000
+      const seeded = [2, 3].map((days) => {
+        const start = Date.now() - days * DAY
+        const tab = (name) => ({ title: "Restore " + name + " " + days, url: "data:text/html,<title>Restore " + name + " " + days + "</title>x", userContextId: 0 })
+        const win = (name) => ({ id: name + days, opened: start, spaces: {}, tabs: [tab(name)] })
+        return { start, updated: start, windows: [win("apple"), win("pear")] }
+      })
+      for (const session of seeded) await IOUtils.writeJSON(PathUtils.join(dir, session.start + ".json"), session)
+      const label = (ms) => new Date(ms).toLocaleDateString("en-US", { weekday: "short" }) + " " + new Date(ms).toTimeString().slice(0, 5)
+      const want = seeded.map((session) => label(session.start))
+      const listed = () => resultTitles().filter((title) => want.some((w) => title.startsWith(w)))
+      const opened = []
+      try {
+        press("alt+s", document.documentElement)
+        await until(paletteOpen)
+        const before = await until(() => listed().length === 2 && listed(), 2000).catch(() => listed())
+        // Opening the older one must not lift it above the newer one next time.
+        typeQuery(want[1])
+        await sleep(150)
+        press("enter")
+        await sleep(200)
+        await dismiss()
+        press("alt+s", document.documentElement)
+        await until(paletteOpen)
+        const after = await until(() => listed().length === 2 && listed(), 2000).catch(() => listed())
+        typeQuery(want[0])
+        await sleep(150)
+        press("ctrl+enter")
+        const restored = await until(() => {
+          const found = gBrowser.tabs.filter((t) => /^Restore (apple|pear) 2$/.test(t.label))
+          return found.length === 2 && found
+        }, 4000).catch(() => [])
+        opened.push(...restored)
+        const short = before.length === 2 && before.every((title, i) => title.startsWith(want[i]) && /^[A-Z][a-z]{2} \d\d:\d\d/.test(title))
+        const kept = after.join() === before.join()
+        return {
+          ok: short && kept && restored.length === 2,
+          detail: "listed " + before.join(", ") + (kept ? "; same order after opening one" : "; reordered to " + after.join(", ")) + "; restored " + restored.length + " of 2 tabs",
+        }
+      } finally {
+        await dismiss().catch(() => {})
+        for (const tab of opened) gBrowser.removeTab(tab)
+        for (const session of seeded) await IOUtils.remove(PathUtils.join(dir, session.start + ".json"))
+      }`,
+  },
+  {
     name: "alt+l lists a local dev server, opens it, then switches to its tab from the cached list at once",
     body: String.raw`${READY}
       const url = "http://localhost:${LOCAL_PORT}/"
@@ -1030,7 +1105,7 @@ const SCENARIOS: Scenario[] = [
       const settings = await step("$vertical tabs")
       await dismiss()
       gBrowser.removeTab(tab)
-      const ok = tabs.chip === "Tabs" && tabs.first.startsWith("Zebra scope") && !tabs.headings.includes("Web") && !tabs.headings.includes("Search")
+      const ok = tabs.chip === "Tabs" && tabs.first.startsWith("Zebra scope") && !tabs.headings.includes("Web and history") && !tabs.headings.includes("Search")
         && cleared && commands.chip === "Commands" && commands.first.startsWith("Sessions")
         && settings.chip === "Settings" && settings.headings.every((h) => h === "Settings")
       return {

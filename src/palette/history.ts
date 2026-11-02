@@ -1,16 +1,21 @@
 // The "!" scope: recently closed tabs, then every visited page, grouped by how long ago it was
-// ("Today", "Yesterday", "3 days ago", "Last week", …) and newest first, typed text or not.
-import { useEffect, useState } from "react"
+// ("Today", "Yesterday", "3 days ago", "Last week", …) and newest first, typed text or not. The root
+// search also lists a few of the best matching pages, above the web results.
+import { useEffect, useMemo, useState } from "react"
 import { differenceInCalendarDays, differenceInCalendarMonths, differenceInCalendarYears, format } from "date-fns"
 
 import { bareHost } from "@/browser/hosts"
-import { closedTabs, reopenClosedTab, searchHistory, type ClosedTab, type Visit } from "@/browser/history"
+import { closedTabs, reopenClosedTab, searchHistory, type ClosedTab, type HistoryQuery, type Visit } from "@/browser/history"
+import { listTabs, tabUrl } from "@/browser/tabs"
 import type { CommandContext, PaletteItem } from "@/commands/types"
 import { fuzzyFilter } from "./search"
 import { openActions } from "./sources"
 
 const DEBOUNCE_MS = 40
 const CLOSED = "Recently closed"
+export const WEB_AND_HISTORY = "Web and history"
+const SCOPE_QUERY: HistoryQuery = { order: "recent", limit: 300 }
+const ROOT_QUERY: HistoryQuery = { order: "frecent", limit: 5 }
 
 /** "Today", "Yesterday", "3 days ago", "Last week", "2 weeks ago", "Last month", "5 months ago", "Last year". */
 export function relativeDay(ms: number, now = Date.now()): string {
@@ -76,24 +81,59 @@ function historyItems(ctx: CommandContext, closed: ClosedTab[], visits: Visit[])
   ]
 }
 
-/** Rows for the "!" scope, searched as the text changes; the last rows stay up until the next arrive. */
-export function useHistory(context: CommandContext | null, enabled: boolean, query: string): PaletteItem[] {
-  const [items, setItems] = useState<PaletteItem[]>([])
+function matchItems(ctx: CommandContext, visits: Visit[]): PaletteItem[] {
+  const open = new Set(listTabs(ctx.win).map(tabUrl))
+  const now = Date.now()
+  return visits
+    .filter((visit) => !open.has(visit.url))
+    .map((visit) => ({
+      ...visitItem(ctx, visit, now),
+      scope: undefined,
+      section: WEB_AND_HISTORY,
+      accessory: relativeDay(visit.visited, now),
+      accessoryColor: "var(--faint)",
+    }))
+}
+
+/** Pages from history matching the text, searched again as it changes; the last ones stay up until the next arrive. */
+function useVisits(context: CommandContext | null, enabled: boolean, text: string, query: HistoryQuery): Visit[] {
+  const [visits, setVisits] = useState<Visit[]>([])
   useEffect(() => {
     if (!context || !enabled) return
     let live = true
     const timer = setTimeout(() => {
-      const all = closedTabs(context.win)
-      const matched = new Set(fuzzyFilter(all, (tab) => `${tab.title} ${tab.url}`, query))
-      const closed = all.filter((tab) => matched.has(tab))
-      searchHistory(query)
-        .then((visits) => live && setItems(historyItems(context, closed, visits)))
+      searchHistory(text, query)
+        .then((found) => live && setVisits(found))
         .catch((error: unknown) => console.error("[zencast] history", error))
-    }, query ? DEBOUNCE_MS : 0)
+    }, text ? DEBOUNCE_MS : 0)
     return () => {
       live = false
       clearTimeout(timer)
     }
-  }, [context, enabled, query])
-  return enabled ? items : []
+  }, [context, enabled, text, query])
+  return enabled ? visits : []
+}
+
+/** Rows for the "!" scope. */
+export function useHistory(context: CommandContext | null, enabled: boolean, text: string): PaletteItem[] {
+  const visits = useVisits(context, enabled, text, SCOPE_QUERY)
+  return useMemo(() => {
+    if (!context || !enabled) return []
+    const all = closedTabs(context.win)
+    const matched = new Set(fuzzyFilter(all, (tab) => `${tab.title} ${tab.url}`, text))
+    return historyItems(context, all.filter((tab) => matched.has(tab)), visits)
+  }, [context, enabled, text, visits])
+}
+
+/**
+ * The best matching pages from history for the root search, each marked with when it was last
+ * visited. Pages open in a tab are left to the tab rows. `urls` lists every page found, so the
+ * web results can skip them too.
+ */
+export function useHistoryMatches(context: CommandContext | null, enabled: boolean, text: string): { items: PaletteItem[]; urls: Set<string> } {
+  const visits = useVisits(context, enabled, text, ROOT_QUERY)
+  return useMemo(() => {
+    const urls = new Set(visits.map((visit) => visit.url))
+    return { items: context && visits.length ? matchItems(context, visits) : [], urls }
+  }, [context, visits])
 }

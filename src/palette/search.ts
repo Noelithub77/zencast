@@ -30,9 +30,10 @@ export function buildIndex(items: PaletteItem[]): SearchIndex {
   }
 }
 
-/** Frecency: run count decayed by days since the last run. */
-export function usageScore(usage: Usage, id: string, now = Date.now()): number {
-  const entry = usage[id]
+/** Frecency: run count decayed by days since the last run. Transient items keep their given order. */
+export function usageScore(usage: Usage, item: PaletteItem, now = Date.now()): number {
+  if (item.transient) return 0
+  const entry = usage[item.id]
   if (!entry) return 0
   const [count, last] = entry
   const days = Math.max(0, (now - last) / DAY_MS)
@@ -76,7 +77,7 @@ export function search(index: SearchIndex, query: string, usage: Usage, limit: n
   const q = query.trim()
   if (!q) {
     return index.items
-      .map((item) => ({ item, score: usageScore(usage, item.id, now) * 10 + (item.boost ?? 0) }))
+      .map((item) => ({ item, score: usageScore(usage, item, now) * 10 + (item.boost ?? 0) }))
       .sort((a, b) => b.score - a.score)
       .slice(0, limit)
   }
@@ -116,7 +117,7 @@ export function search(index: SearchIndex, query: string, usage: Usage, limit: n
 function score(item: PaletteItem, query: string, rank: number, total: number, usage: Usage, now: number): number {
   const base = 10 * (1 - rank / Math.max(1, total))
   const strong = isStrongMatch(item, query) ? 6 : 0
-  return base + strong + usageScore(usage, item.id, now) * 3 + (item.boost ?? 0)
+  return base + strong + usageScore(usage, item, now) * 3 + (item.boost ?? 0)
 }
 
 /** Fuzzy-filters any list with the palette's matching rules, best match first. */

@@ -20,22 +20,28 @@ export interface ClosedTab {
   closed: number
 }
 
-const LIMIT = 300
+export interface HistoryQuery {
+  /** "recent" lists the newest visits first; "frecent" the pages visited most often and lately. */
+  order: "recent" | "frecent"
+  limit: number
+}
+
+const ORDER_BY = { recent: "last_visit_date", frecent: "frecency" }
 
 // Each word must appear in the URL or the title; LIKE ignores ASCII case.
-const historyQuery = (words: number) => `SELECT url, title, last_visit_date FROM moz_places
+const historyQuery = (words: number, { order, limit }: HistoryQuery) => `SELECT url, title, last_visit_date FROM moz_places
 WHERE hidden = 0 AND last_visit_date NOT NULL${Array.from({ length: words }, (_, i) => `\n  AND (url || ' ' || IFNULL(title, '')) LIKE :w${i} ESCAPE '\\'`).join("")}
-ORDER BY last_visit_date DESC LIMIT ${LIMIT}`
+ORDER BY ${ORDER_BY[order]} DESC LIMIT ${limit}`
 
 const escapeLike = (word: string) => `%${word.replace(/[\\%_]/g, (c) => `\\${c}`)}%`
 
-/** The most recently visited pages matching every word of the text, newest first. */
-export async function searchHistory(text: string): Promise<Visit[]> {
+/** Visited pages matching every word of the text, read live from Zen's history database. */
+export async function searchHistory(text: string, query: HistoryQuery): Promise<Visit[]> {
   const words = text.split(/\s+/).filter(Boolean)
   const params = Object.fromEntries(words.map((word, i) => [`w${i}`, escapeLike(word)]))
   const db = await places().promiseDBConnection()
   const visits: Visit[] = []
-  for (const row of await db.executeCached(historyQuery(words.length), params)) {
+  for (const row of await db.executeCached(historyQuery(words.length, query), params)) {
     const url = row.getResultByName("url")
     const title = row.getResultByName("title")
     const visited = row.getResultByName("last_visit_date")

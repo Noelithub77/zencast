@@ -51,7 +51,7 @@ Start Zen and press `Ctrl+K`. Updates arrive through Sine whenever Zen restarts.
 
 ## Features
 
-**Everything is one search away.** Every tab in every space and folder, including pinned, essential and sleeping ones, plus history, bookmarks, folders, commands and every Zen setting. Loaded and recent tabs rank first; typos are forgiven. Type a key, like `alt s` or `ctrl space`, to see what it runs.
+**Everything is one search away.** Every tab in every space and folder, including pinned, essential and sleeping ones, plus history, bookmarks, folders, commands and every Zen setting. Loaded and recent tabs rank first; typos are forgiven. Type a key, like `alt s` or `ctrl space`, to see what it runs. Pages from your history, read live from Zen's own history, lead the "Web and history" section, each marked with when you last visited it ("Yesterday", "3 days ago"); searching settings comes after.
 
 **Prefixes.** Start with `@` for tabs, `/` for commands, `#` for bookmarks, `$` for settings, `*` for mods or `!` for history, and the search keeps to that kind. `*` lists every Sine mod, on or off, and `Enter` toggles it. `!` lists recently closed tabs, then every page you visited, newest first under "Today", "Yesterday", "3 days ago", "Last week" and so on; typing searches all of your history, and `Enter` on a closed tab reopens it with its back history and container. `Backspace` on an empty search drops the prefix.
 
@@ -67,7 +67,7 @@ Start Zen and press `Ctrl+K`. Updates arrive through Sine whenever Zen restarts.
 
 **Search engines.** Type an engine's keyword from Zen's search settings and press `Tab` (`y` then `Tab` for YouTube) to search only that engine, with its suggestions, in a chip coloured from its icon. A keyword shows a dashed "Search YouTube `Tab`" hint right after what you typed, so the key is never a secret. `Backspace` on an empty query leaves it. Keywords and engines come straight from Zen's settings.
 
-**Sessions.** Every run of Zen is saved as a session, named by when it started ("Today 09:12", "Yesterday 22:40"), with each window kept apart, largest first. Pinned tabs and essentials are left out, since Zen keeps them anyway, and an unsynced window kept for one site shows as that site ("ChatGPT", "WhatsApp"). `Alt+S` lists them; pick one tab or a whole window back into this window. Sessions older than a week are removed. Settings has a Sessions page too.
+**Sessions.** Every run of Zen is saved as a session, named by when it started ("Today 09:12", "Yesterday 22:40", "Sat 18:51"), with each window kept apart, largest first. Pinned tabs and essentials are left out, since Zen keeps them anyway, and an unsynced window kept for one site shows as that site ("ChatGPT", "WhatsApp"). `Alt+S` lists them, newest first; pick one tab or a whole window back into this window, or press `Ctrl+Enter` on a session to restore every tab in it. Sessions older than a week are removed. Settings has a Sessions page too.
 
 **Tab cleanup.** "Clean up tabs" lists the tabs you haven't selected for a week, oldest first; pinned and essential tabs stay. `Enter` on the top row closes them all into a dated bookmark folder under Other bookmarks / Tab cleanup, and `Ctrl+Enter` closes them without one. Undo brings them back asleep, in their spaces and containers. Switching to a tab from the list keeps it.
 
@@ -115,7 +115,7 @@ A site's own shortcuts win: on GitHub, `Ctrl+K` is GitHub's search. A key the pa
 | `Ctrl+/` | Every Zencast key |
 | `Alt+1…9` | Switch to space 1…9 |
 | `Alt+Shift+1…9` | Move the tab to space 1…9 |
-| `Alt+P` | Pin or unpin the tab; `Alt+Shift+P` sets its pinned URL to the current page |
+| `Alt+P` | Pin or unpin the tab; `Alt+Shift+P` sets its pinned URL to the current URL |
 | `Ctrl+Shift+N` | New folder, or a subfolder of the current tab's folder |
 | `Alt+Shift+C` | Move the tab to a container; `Ctrl+Enter` takes its signed-in session along |
 | `Alt+Shift+W` | Reset the tab's site data and history |

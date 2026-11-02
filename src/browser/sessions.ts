@@ -40,13 +40,13 @@ export type Session = z.infer<typeof sessionSchema>
 const sessionsDir = () => PathUtils.join(PathUtils.profileDir, "zencast", "sessions")
 const sessionPath = (start: number) => PathUtils.join(sessionsDir(), `${start}.json`)
 
-/** "Today 14:22", "Yesterday 09:10", "Monday 18:05", then "26 Oct 18:05"; always 24-hour. */
+/** "Today 14:22", "Yesterday 09:10", "Mon 18:05", then "26 Oct 18:05"; always 24-hour. */
 export function sessionTime(ms: number, now = Date.now()): string {
   const days = differenceInCalendarDays(now, ms)
   const time = format(ms, "HH:mm")
   if (days === 0) return `Today ${time}`
   if (days === 1) return `Yesterday ${time}`
-  if (days < 7) return `${format(ms, "EEEE")} ${time}`
+  if (days < 7) return `${format(ms, "EEE")} ${time}`
   return `${format(ms, "d MMM")} ${time}`
 }
 

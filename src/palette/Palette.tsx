@@ -28,7 +28,7 @@ import { buildIndex, isStrongMatch, search } from "./search"
 import { quickLink } from "./bookmarks"
 import { modItems } from "@/commands/mods"
 import { scopeFor, SCOPES, type Scope } from "./scopes"
-import { useHistory } from "./history"
+import { useHistory, useHistoryMatches, WEB_AND_HISTORY } from "./history"
 import { assistantItem, defaultEngineName, openActions, queryItems, rootWithSettings, settingsSearchItem, webItems } from "./sources"
 import { getState, HOST_ID, setState, usePalette } from "./store"
 
@@ -412,6 +412,7 @@ export function Palette() {
   const wantsSettings = !view && !scope && !engine && q.length >= 2
   const mods = useMods(context, scope?.id === "mods", root)
   const history = useHistory(context, scope?.id === "history", q)
+  const visited = useHistoryMatches(context, open && !view && !scope && !engine && q.length >= 2, q)
 
   const index = useMemo(() => {
     if (view) return buildIndex(view.items)
@@ -518,13 +519,15 @@ export function Palette() {
     const strong = ranked.some((item) => isStrongMatch(item, q))
     if (url && !completed) out.push({ section: "Open", items: [url] })
     else if (!url && !strong) out.push({ section: "Search", items: searchItems })
-    if (wantsSettings && q.length >= 3) ranked.push(settingsSearchItem(context, q))
     out.push(...groupBySection(ranked))
-    const webList = webItems(context, web, q)
+    // Pages from history lead the web results in one section; a page found in both is listed once.
+    const webList = webItems(context, web.filter((result) => !visited.urls.has(result.url)), q)
     if (url || strong) webList.unshift(...searchItems)
-    if (webList.length) out.push({ section: "Web", items: webList })
+    const merged = [...visited.items, ...webList]
+    if (merged.length) out.push({ section: WEB_AND_HISTORY, items: merged })
+    if (wantsSettings && q.length >= 3) out.push({ section: "Settings", items: [settingsSearchItem(context, q)] })
     return { groups: out, suffix }
-  }), [index, root, q, query, view, scope, engine, context, wantsSettings, web, domains, guess, fill, config.maxResults, history])
+  }), [index, root, q, query, view, scope, engine, context, wantsSettings, web, domains, guess, fill, config.maxResults, history, visited])
 
   const entries = useMemo(() => groups.flatMap((group) => group.items.map((item) => ({ item, section: group.section }))), [groups])
   const rows = useMemo(() => entries.map((entry) => entry.item), [entries])

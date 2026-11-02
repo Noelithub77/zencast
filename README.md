@@ -127,7 +127,7 @@ In the palette:
 
 | Key | Action |
 | --- | --- |
-| `Enter`, `Ctrl+Enter` | Run the result's first or second action |
+| `Enter`, `Ctrl+Enter` | Run the result's first or second action; the footer names both |
 | `Ctrl+J` | All actions for the result |
 | `Ctrl+K` | Close; whichever key opened the palette closes it |
 | Hold `Ctrl` or `Alt` | Letter hints on results and a list of that modifier's keys; numbers on containers or spaces |

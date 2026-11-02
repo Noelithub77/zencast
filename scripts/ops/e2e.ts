@@ -1028,6 +1028,7 @@ const SCENARIOS: Scenario[] = [
         const after = await until(() => listed().length === 2 && listed(), 2000).catch(() => listed())
         typeQuery(want[0])
         await sleep(150)
+        const hint = shadow().querySelector("[data-footer-secondary]")?.textContent ?? ""
         press("ctrl+enter")
         const restored = await until(() => {
           const found = gBrowser.tabs.filter((t) => /^Restore (apple|pear) 2$/.test(t.label))
@@ -1037,8 +1038,8 @@ const SCENARIOS: Scenario[] = [
         const short = before.length === 2 && before.every((title, i) => title.startsWith(want[i]) && /^[A-Z][a-z]{2} \d\d:\d\d/.test(title))
         const kept = after.join() === before.join()
         return {
-          ok: short && kept && restored.length === 2,
-          detail: "listed " + before.join(", ") + (kept ? "; same order after opening one" : "; reordered to " + after.join(", ")) + "; restored " + restored.length + " of 2 tabs",
+          ok: short && kept && hint.startsWith("Open all here") && restored.length === 2,
+          detail: "listed " + before.join(", ") + (kept ? "; same order after opening one" : "; reordered to " + after.join(", ")) + "; footer " + (hint || "names no ctrl+enter action") + "; restored " + restored.length + " of 2 tabs",
         }
       } finally {
         await dismiss().catch(() => {})
@@ -1917,6 +1918,22 @@ export async function captureScreens(zen: Zen, dir: string): Promise<string[]> {
     typeQuery(""); await sleep(100); typeQuery("!"); await sleep(400)`)
   await shot("palette-history")
   await zen.run(String.raw`press("backspace"); await sleep(100)`)
+  // Past sessions, with the footer naming what Ctrl+Enter restores.
+  await zen.run(String.raw`const dir = PathUtils.join(PathUtils.profileDir, "zencast", "sessions")
+    await IOUtils.makeDirectory(dir, { ignoreExisting: true, createAncestors: true })
+    const start = Date.now() - 2 * 86_400_000
+    const tab = (title, url) => ({ title, url, userContextId: 0 })
+    await IOUtils.writeJSON(PathUtils.join(dir, start + ".json"), { start, updated: start, windows: [
+      { id: "shot-a", opened: start, spaces: {}, tabs: [tab("GitHub", "https://github.com/"), tab("YouTube", "https://www.youtube.com/")] },
+      { id: "shot-b", opened: start, spaces: {}, tabs: [tab("MDN Web Docs", "https://developer.mozilla.org/")] },
+    ] })
+    await dismiss()
+    press("alt+s", document.documentElement)
+    await until(paletteOpen)
+    await until(() => resultTitles().length > 0, 2000)
+    await sleep(300)`)
+  await shot("palette-sessions")
+  await zen.run(String.raw`await dismiss()`)
   // An engine's search mode, mid hook-in and settled.
   await zen.run(String.raw`if (!paletteOpen()) press("ctrl+k", document.documentElement)
     await until(paletteOpen)

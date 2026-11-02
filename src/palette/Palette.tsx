@@ -813,6 +813,8 @@ export function Palette() {
     view?.placeholder ??
     (engine ? `Search ${engine.name}` : scope ? `Search ${scope.name.toLowerCase()}` : targets ? `Open in ${targets}` : `Search or type a URL · ${SCOPE_HINT}`)
   const primary = active?.actions[0]
+  // The footer names what Ctrl+Enter does too, the usual second action ("Open all here").
+  const secondary = active?.actions.find((action) => action !== primary && action.keys === "ctrl+enter")
   const accent = space?.color ?? openIn?.color ?? engine?.glow
   // The input row offers the engine Tab would search, and the footer what Shift+Enter would.
   const tabEngine = !view && !scope && !engine ? engineFor(query) : undefined
@@ -995,6 +997,12 @@ export function Palette() {
                   <span className={`ml-auto flex items-center gap-1.5 ${primary.danger ? "text-rose" : "text-foreground"}`}>
                     {primary.title}
                     <Kbd>↵</Kbd>
+                  </span>
+                )}
+                {secondary && (
+                  <span data-footer-secondary="" className={`flex items-center gap-1.5 border-l pl-3 ${secondary.danger ? "text-rose" : "text-foreground"}`}>
+                    {secondary.title}
+                    <Keys sequence="ctrl+enter" />
                   </span>
                 )}
                 {active && active.actions.length > 1 && (

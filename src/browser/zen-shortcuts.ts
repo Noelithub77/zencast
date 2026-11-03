@@ -67,7 +67,12 @@ export function pageSeesKeyFirst(win: Window, event: KeyboardEvent, combo: strin
   if (event.target !== browser || browser.getAttribute("remote") !== "true") return false
   if (Services.prefs.getIntPref("permissions.default.shortcuts", 0) === BLOCK) return false
   if (Services.perms.testPermissionFromPrincipal(browser.contentPrincipal, "shortcuts") === BLOCK) return false
-  return ![...win.document.querySelectorAll('key[reserved="true"]')].some((key) => comboOf(key) === combo)
+  return !isReservedKey(win, combo)
+}
+
+/** Whether Firefox keeps this key from every page, as it does Ctrl+T and Ctrl+W. */
+export function isReservedKey(win: Window, combo: string): boolean {
+  return [...win.document.querySelectorAll('key[reserved="true"]')].some((key) => comboOf(key) === combo)
 }
 
 /** All of Zen's and Firefox's shortcuts in this window, read from their <key> elements, with normalized combos. */

@@ -16,6 +16,8 @@ interface EngineOptions {
   paused: () => boolean
   /** True when the focused web page sees this key first and may use it as its own shortcut. */
   pageFirst: (event: KeyboardEvent, combo: string) => boolean
+  /** True when the focused site keeps this key whether or not it uses it, so Zencast leaves it alone. */
+  siteKeeps: (event: KeyboardEvent, combo: string) => boolean
   dispatch: (command: Command, event: KeyboardEvent) => void
   onChord: (hint: ChordHint | null) => void
 }
@@ -61,6 +63,7 @@ export function startKeyEngine(win: Window, options: EngineOptions): () => void 
     if (!combo) return
     // Fast path: plain typing never matches unless a chord is pending.
     if (pending === null && !hasModifier(combo) && !/^f\d/.test(combo)) return
+    if (pending === null && options.siteKeeps(event, combo)) return
 
     const sequence = pending === null ? combo : `${pending} ${combo}`
     const index = options.index()

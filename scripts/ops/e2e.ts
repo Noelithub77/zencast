@@ -761,6 +761,50 @@ const SCENARIOS: Scenario[] = [
       }`,
   },
   {
+    name: "a site picked to keep ctrl+/ in the palette gets it even when it does not cancel it, and other keys stay with zencast",
+    body: String.raw`${READY}
+      const CONFIG = "zencast.config"
+      const url = "http://localhost:${LOCAL_PORT}/"
+      const tab = newTab(url)
+      try {
+        await until(() => tab.linkedBrowser?.currentURI?.spec === url, 10000)
+        gBrowser.selectedTab = tab
+        await sleep(200)
+        gBrowser.selectedBrowser.focus()
+        await sleep(200)
+        const sheet = () => !!shadow().querySelector("[data-keysheet]")
+        pressTrusted("ctrl+/")
+        const normally = await until(sheet, 2000).catch(() => false)
+        pressTrusted("ctrl+/")
+        await until(() => !sheet(), 2000).catch(() => {})
+        press("ctrl+k", document.documentElement)
+        await until(paletteOpen)
+        typeQuery("Choose keys this site keeps")
+        await until(() => (resultTitles()[0] ?? "").startsWith("Choose keys this site keeps"), 2000)
+        press("enter")
+        await until(() => resultTitles().some((t) => t.startsWith("Keyboard shortcuts")), 3000)
+        typeQuery("Keyboard shortcuts")
+        await until(() => (resultTitles()[0] ?? "").startsWith("Keyboard shortcuts"), 2000)
+        press("enter")
+        const picked = await until(() => (resultTitles()[0] ?? "").includes("Site"), 2000).catch(() => false)
+        await dismiss()
+        const saved = JSON.parse(Services.prefs.getStringPref(CONFIG, "{}")).siteKeys?.localhost ?? []
+        gBrowser.selectedBrowser.focus()
+        await sleep(200)
+        pressTrusted("ctrl+/")
+        await sleep(500)
+        const kept = !sheet()
+        pressTrusted("ctrl+k")
+        const palette = await until(paletteOpen, 3000).catch(() => false)
+        await dismiss()
+        return { ok: !!normally && !!picked && saved.includes("ctrl+/") && kept && !!palette, detail: (normally ? "ctrl+/ shows the key sheet" : "ctrl+/ never showed the key sheet") + "; picked " + JSON.stringify(saved) + (kept ? "; on a kept site it is left to the page" : "; on a kept site it still showed the sheet") + (palette ? "; ctrl+k opened the palette" : "; ctrl+k did nothing") }
+      } finally {
+        Services.prefs.clearUserPref(CONFIG)
+        await dismiss().catch(() => {})
+        gBrowser.removeTab(tab)
+      }`,
+  },
+  {
     name: "zencast keys work over the palette, and ctrl+. stays away from the emoji picker",
     body: String.raw`${READY}
       const url = "https://example.com/zencast-over-palette"
@@ -1272,7 +1316,7 @@ const SCENARIOS: Scenario[] = [
       const tabsTab = tabs.find((tab) => tab.textContent.trim() === "Tabs")
       tabsTab.focus()
       const vertical = await until(() => [...doc.querySelectorAll("[role=tabpanel] [role=switch]")].some((s) => s.getAttribute("aria-label") === "Vertical tabs"), 2000).catch(() => false)
-      const ok = nav.length === 5 && columns === spaces && icon.includes("logo") && tabs.length === 8 && vertical
+      const ok = nav.length === 6 && columns === spaces && icon.includes("logo") && tabs.length === 8 && vertical
       return { ok, detail: nav.join(", ") + "; " + columns + " space columns; favicon " + (icon.split("/").pop() || "missing") + "; settings tabs " + tabs.map((t) => t.textContent.trim()).join(" ") + (vertical ? "; Vertical tabs under Tabs" : "") }`,
   },
   {

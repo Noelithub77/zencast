@@ -31,6 +31,8 @@ const configSchema = z.object({
   jumps: z.array(jumpSchema).default([]),
   // Sites that always open in a container: bare host ("allpyq.in") -> container id.
   siteContainers: z.record(z.string(), z.number().int()).default({}),
+  // Keys a site keeps for itself even when it does not cancel them: bare host -> combos ("ctrl+/").
+  siteKeys: z.record(z.string(), z.array(z.string())).default({}),
   // The chat assistant that typed text and Ctrl+Shift+Esc go to, by its keyword in ASSISTANTS.
   assistant: z.enum(["gpt", "claude"]).default("gpt"),
 })

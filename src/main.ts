@@ -12,6 +12,7 @@ import { openSettings } from "@/commands/catalog"
 import { offerGoogleContainers } from "@/commands/google"
 import { buildIndex, paletteOnCtrlT } from "@/keys/bindings"
 import { startKeyEngine } from "@/keys/engine"
+import { siteKeepsKey } from "@/keys/site-keys"
 import { closePalette, commandContext, disposeController, initController, openPalette, runCommand } from "@/palette/controller"
 import { mountPalette } from "@/palette/host"
 import { perfSnapshot } from "@/palette/perf"
@@ -42,6 +43,7 @@ function start(win: Window): () => void {
       context: commandContext,
       paused: () => recording || getState().open,
       pageFirst: (event, combo) => pageSeesKeyFirst(win, event, combo),
+      siteKeeps: (event, combo) => siteKeepsKey(win, readConfig(), event, combo),
       // The engine stops a bound key before the key sheet sees it, so running another command hides it here.
       dispatch: (command) => {
         if (command.id !== "zencast.keys") setState({ keySheet: false })

@@ -1,4 +1,4 @@
-import { Clock01Icon, FolderLibraryIcon, KeyboardIcon, Settings02Icon, SlidersHorizontalIcon } from "@hugeicons/core-free-icons"
+import { Clock01Icon, FolderLibraryIcon, Globe02Icon, KeyboardIcon, Settings02Icon, SlidersHorizontalIcon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
 import type { Icon } from "@/commands/types"
@@ -10,10 +10,12 @@ import { FoldersSection } from "./folders/FoldersSection"
 import { GeneralSection } from "./sections/GeneralSection"
 import { KeysSection } from "./sections/KeysSection"
 import { SessionsSection } from "./sections/SessionsSection"
+import { SitesSection } from "./sections/SitesSection"
 import { ZenSettingsSection } from "./sections/ZenSettingsSection"
 
 const NAV: Array<{ id: SectionId; label: string; icon: Icon }> = [
   { id: "keys", label: "Shortcuts", icon: KeyboardIcon },
+  { id: "sites", label: "Site keys", icon: Globe02Icon },
   { id: "settings", label: "Zen settings", icon: SlidersHorizontalIcon },
   { id: "folders", label: "Folders", icon: FolderLibraryIcon },
   { id: "sessions", label: "Sessions", icon: Clock01Icon },
@@ -48,6 +50,7 @@ export function App() {
         <main className="min-w-0 flex-1 overflow-y-auto">
           <div className="mx-auto max-w-3xl px-8 py-8">
             {section === "keys" && <KeysSection focusId={param} />}
+            {section === "sites" && <SitesSection />}
             {section === "settings" && <ZenSettingsSection />}
             {section === "folders" && <FoldersSection />}
             {section === "sessions" && <SessionsSection />}

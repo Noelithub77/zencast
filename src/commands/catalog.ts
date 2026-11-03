@@ -46,6 +46,7 @@ import { localhostCommands } from "./localhost"
 import { quickLinkCommands } from "./quick-links"
 import { sessionCommands } from "./sessions"
 import { siteContainerCommands } from "./site-containers"
+import { siteKeyCommands } from "./site-keys"
 import type { Command, CommandContext, ListView, PaletteItem } from "./types"
 
 export const SETTINGS_URL = "chrome://sine/content/zencast/settings/index.html"
@@ -451,6 +452,6 @@ const CORE: Command[] = [
 // Each file in src/features/ exports `commands`; forks add features there instead of editing this list.
 const FEATURES = import.meta.glob<Command[]>("../features/*.ts", { eager: true, import: "commands" })
 
-export const COMMANDS: Command[] = [...CORE, ...bookmarkCommands, ...bookmarkFolderCommands, ...quickLinkCommands, ...googleCommands, ...modCommands, ...sessionCommands, ...cleanupCommands, ...askCommands, ...siteContainerCommands, ...localhostCommands, ...Object.values(FEATURES).flat()]
+export const COMMANDS: Command[] = [...CORE, ...bookmarkCommands, ...bookmarkFolderCommands, ...quickLinkCommands, ...googleCommands, ...modCommands, ...sessionCommands, ...cleanupCommands, ...askCommands, ...siteContainerCommands, ...siteKeyCommands, ...localhostCommands, ...Object.values(FEATURES).flat()]
 
 export const COMMANDS_BY_ID = new Map(COMMANDS.map((command) => [command.id, command]))

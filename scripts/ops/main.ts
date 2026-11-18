@@ -8,6 +8,7 @@ import { parseArgs } from "node:util"
 import { captureScreens, runBench, runScenarios } from "./e2e.ts"
 import { captureLooks } from "./look.ts"
 import { captureMedia } from "./media.ts"
+import { runPnpm } from "./pnpm.ts"
 import { defaultProfile, isRunning, MOD_ID, modsDir, readMods, readPref, writeMods, type ModEntry } from "./profile.ts"
 import { bumpSource, isBump, publish, RELEASE_BRANCH, REPO_URL } from "./release.ts"
 import { buildSite, deploySite } from "./site.ts"
@@ -33,6 +34,7 @@ Commands
 
 Options
   --profile <dir>    Zen profile directory (default: the profile Zen opens by default)
+  --zen-bin <file>   Executable for headless Zen (default: discover the local install)
   --dry-run          install, release, deploy: report what would change without writing or pushing
   --screenshots <dir>  e2e: also save screenshots of the palette and settings page
   --tabs <n>         bench: lazy tabs to open first (default 300)
@@ -62,11 +64,11 @@ Examples
   pnpm ops build
   pnpm ops install --dry-run --json
   pnpm --silent ops doctor --json
-  pnpm ops e2e --screenshots /tmp/zencast-shots
+  pnpm ops e2e --screenshots dist/zencast-shots
   pnpm --silent ops bench --json
   pnpm ops eval "return gZenWorkspaces.getWorkspaces().map((w) => w.name)"
   pnpm ops media
-  pnpm ops look src/looks/candy.css --out /tmp/looks
+  pnpm ops look src/looks/candy.css --out dist/looks
   pnpm ops release --bump patch
   pnpm --silent ops deploy --json`
 
@@ -74,6 +76,7 @@ const { values, positionals } = parseArgs({
   allowPositionals: true,
   options: {
     profile: { type: "string" },
+    "zen-bin": { type: "string" },
     "dry-run": { type: "boolean", default: false },
     screenshots: { type: "string" },
     tabs: { type: "string", default: "300" },
@@ -110,8 +113,7 @@ function readTheme(dir: string): ModEntry | null {
 
 function runBuild(): boolean {
   log("Building…")
-  // pnpm's own output stays on stderr so --json keeps stdout clean.
-  return spawnSync("pnpm", ["-s", "build"], { cwd: ROOT, stdio: ["ignore", 2, 2] }).status === 0
+  return runPnpm(ROOT, ["-s", "build"])
 }
 
 function build() {
@@ -207,7 +209,8 @@ async function doctor() {
   const palette = mods["zen-command-palette"]
   if (palette?.enabled) add("conflicts", "warn", "Zen Command Palette is enabled; Zencast takes Ctrl+K first")
 
-  add("zen", isRunning(profile) ? "warn" : "pass", isRunning(profile) ? "running; restart after installing" : "not running")
+  const running = isRunning(profile)
+  add("zen", running ? "warn" : "pass", running ? "running; restart after installing" : "not running")
 
   const ok = checks.every((check) => check.status !== "fail")
   const mark = { pass: "✓", warn: "!", fail: "✗" }
@@ -227,7 +230,7 @@ function count(name: "tabs" | "opens"): number {
 async function withZen<T>(work: (zen: Zen) => Promise<T>, size?: { width: number; height: number }): Promise<T> {
   if (!readTheme(DIST)) throw new Error("dist/zencast is missing; run pnpm ops build")
   log("Starting headless Zen…")
-  const zen = await launchZen({ sourceProfile: profileDir(), dist: DIST, ...size })
+  const zen = await launchZen({ sourceProfile: profileDir(), dist: DIST, bin: values["zen-bin"], ...size })
   try {
     return await work(zen)
   } finally {
@@ -339,19 +342,24 @@ async function deploy() {
 }
 
 const command = positionals[0]
-if (values.help || !command) console.log(HELP)
-else if (command === "build") build()
-else if (command === "install") await install()
-else if (command === "doctor") await doctor()
-else if (command === "e2e") await e2e()
-else if (command === "bench") await bench()
-else if (command === "eval") await evaluate()
-else if (command === "media") await media()
-else if (command === "look") await look()
-else if (command === "release") await release()
-else if (command === "site") site()
-else if (command === "deploy") await deploy()
-else {
-  console.error(`Unknown command: ${command}\n\n${HELP}`)
-  process.exitCode = 2
+try {
+  if (values.help || !command) console.log(HELP)
+  else if (command === "build") build()
+  else if (command === "install") await install()
+  else if (command === "doctor") await doctor()
+  else if (command === "e2e") await e2e()
+  else if (command === "bench") await bench()
+  else if (command === "eval") await evaluate()
+  else if (command === "media") await media()
+  else if (command === "look") await look()
+  else if (command === "release") await release()
+  else if (command === "site") site()
+  else if (command === "deploy") await deploy()
+  else {
+    console.error(`Unknown command: ${command}\n\n${HELP}`)
+    process.exitCode = 2
+  }
+} catch (error) {
+  const message = error instanceof Error ? error.message : String(error)
+  finish({ ok: false, command, error: message }, message)
 }

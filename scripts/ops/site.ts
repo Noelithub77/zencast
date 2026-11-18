@@ -1,15 +1,11 @@
 // The landing page in site/: build it, and deploy it as a static-assets Cloudflare Worker.
-import { spawnSync } from "node:child_process"
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs"
 import { homedir } from "node:os"
 import { join } from "node:path"
 
-export const SITE_URL = "https://zencast.allpyq.in/"
+import { runPnpm } from "./pnpm.ts"
 
-function run(cwd: string, args: string[], env: NodeJS.ProcessEnv = process.env): boolean {
-  // Child output stays on stderr so --json keeps stdout clean.
-  return spawnSync("pnpm", args, { cwd, env, stdio: ["ignore", 2, 2] }).status === 0
-}
+export const SITE_URL = "https://zencast.allpyq.in/"
 
 /** Wrangler needs CLOUDFLARE_API_TOKEN outside a terminal; the cf CLI's current login works as one. */
 function cloudflareEnv(): NodeJS.ProcessEnv {
@@ -31,7 +27,7 @@ function sizeOf(dir: string): number {
 
 export function buildSite(root: string) {
   const dir = join(root, "site")
-  const ok = run(dir, ["-s", "build"])
+  const ok = runPnpm(dir, ["-s", "build"])
   const dist = join(dir, "dist")
   return { ok, output: dist, bytes: ok && existsSync(dist) ? sizeOf(dist) : null }
 }
@@ -40,7 +36,7 @@ export function buildSite(root: string) {
 export async function deploySite(root: string, dryRun: boolean) {
   const built = buildSite(root)
   if (!built.ok) return { ok: false, url: SITE_URL, error: "site build failed" }
-  const deployed = run(join(root, "site"), ["exec", "wrangler", "deploy", ...(dryRun ? ["--dry-run"] : [])], cloudflareEnv())
+  const deployed = runPnpm(join(root, "site"), ["exec", "wrangler", "deploy", ...(dryRun ? ["--dry-run"] : [])], cloudflareEnv())
   if (!deployed) return { ok: false, url: SITE_URL, error: "wrangler deploy failed" }
   if (dryRun) return { ok: true, url: SITE_URL, dryRun, bytes: built.bytes }
 

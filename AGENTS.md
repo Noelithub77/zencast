@@ -32,6 +32,8 @@ Read `PREFERENCE.md` before changing the project's direction, wording, design or
 
 Use `pnpm ops`; run `pnpm ops --help` for commands and options. Every command takes `--json`.
 
+On Windows, `ops` finds the default Zen profile under `%APPDATA%\zen` and launches headless Zen from the standard `Zen Browser` install or `PATH`. Use `--profile <dir>` to select another profile and `--zen-bin <file>` to select a different executable for headless commands.
+
 - `build`: typecheck and build into `dist/zencast`.
 - `doctor`: report what blocks the mod from loading in a profile.
 - `install`: copy the build into a Zen profile and register it in Sine's `mods.json`. Use `--dry-run` first. It never changes prefs.

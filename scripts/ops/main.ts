@@ -118,7 +118,7 @@ function runBuild(): boolean {
 
 function build() {
   const ok = runBuild()
-  const files = ["zencast.uc.mjs", "palette.css", "document.css", "settings/index.html"].map((file) => {
+  const files = ["zencast.uc.mjs", "history-search.sys.mjs", "palette.css", "document.css", "settings/index.html"].map((file) => {
     const path = join(DIST, file)
     return { file, bytes: existsSync(path) ? readFileSync(path).byteLength : null }
   })

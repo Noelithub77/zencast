@@ -489,6 +489,11 @@ declare global {
   }
 
   interface GeckoModuleMap {
+    "chrome://sine/content/zencast/history-search.sys.mjs": typeof import("@/browser/history-search/service")
+    "resource://gre/modules/Timer.sys.mjs": {
+      setTimeout(callback: () => void, delay: number): number
+      clearTimeout(timer: number): void
+    }
     "chrome://userscripts/content/core/utils.sys.mjs": {
       default: {
         /** mods.json as Sine keeps it. */
@@ -585,7 +590,7 @@ declare global {
   interface ZencastApi {
     open(): void
     close(): void
-    perf(): Record<"open" | "search" | "web", number[]>
+    perf(reset?: boolean): Record<"open" | "search" | "web", number[]>
     /** Pauses keybindings while the settings page records a shortcut. */
     setRecording(on: boolean): void
   }
@@ -626,6 +631,7 @@ declare global {
     new (name: string, metaSource: string, locales: string[], prePath: string, options?: object, index?: string[]): L10nFileSource
   }
   var Services: GeckoServices
+  var ChromeWorker: new (url: string) => Worker
   var ChromeUtils: GeckoChromeUtils
   var Ci: GeckoComponentsInterfaces
   var Cr: { readonly NS_BINDING_ABORTED: number }

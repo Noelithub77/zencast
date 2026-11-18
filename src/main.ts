@@ -2,6 +2,7 @@
 import { watchBookmarks } from "@/browser/bookmarks"
 import { watchEngines } from "@/browser/engines"
 import { watchGoogleSignIns } from "@/browser/google"
+import { historySearch } from "@/browser/history"
 import { watchNewTabButtons } from "@/browser/new-tab-buttons"
 import { watchSessions } from "@/browser/sessions"
 import { watchSiteContainers } from "@/browser/site-containers"
@@ -30,6 +31,11 @@ function start(win: Window): () => void {
     watchSessions(win),
     watchSiteContainers(win),
   )
+  try {
+    disposers.push(historySearch().attach())
+  } catch (error) {
+    console.error("[zencast] attaching history search", error)
+  }
 
   // Also keeps readConfig current when the settings page writes the pref.
   let index = buildIndex(readConfig())
@@ -55,8 +61,16 @@ function start(win: Window): () => void {
   // store and the palette renders open as soon as it mounts.
   let unmount: (() => void) | null = null
   const idle = win.requestIdleCallback(() => (unmount = mountPalette(win)))
+  const historyIdle = win.requestIdleCallback(() => {
+    try {
+      historySearch().warm()
+    } catch (error) {
+      console.error("[zencast] loading history search", error)
+    }
+  })
   disposers.push(() => {
     win.cancelIdleCallback(idle)
+    win.cancelIdleCallback(historyIdle)
     unmount?.()
   })
 
@@ -73,11 +87,16 @@ function start(win: Window): () => void {
   disposers.push(() => delete win.Zencast)
 
   return () => {
-    for (const dispose of disposers.reverse()) dispose()
+    for (const dispose of disposers.splice(0).reverse()) dispose()
   }
 }
 
 void window.delayedStartupPromise.then(() => {
-  const stop = start(window)
+  const dispose = start(window)
+  const stop = () => {
+    window.removeEventListener("unload", stop)
+    dispose()
+  }
+  window.addEventListener("unload", stop)
   window.addUnloadListener?.(stop)
 })

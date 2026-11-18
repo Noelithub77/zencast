@@ -9,7 +9,7 @@ Read `PREFERENCE.md` before changing the project's direction, wording, design or
 | Path | Owns |
 | --- | --- |
 | `src/main.ts` | Mod entry: mounts the palette, keybinding engine and toasts per window, and undoes it all on unload |
-| `src/browser/` | Thin wrappers over Zen and Firefox internals (tabs, folders, workspaces, containers, session, toasts), plus the settings button on Zencast's card in Sine |
+| `src/browser/` | Thin wrappers over Zen and Firefox internals, including the shared Places index and worker in `history-search/`, plus the settings button on Zencast's card in Sine |
 | `src/features/` | Drop-in features: each `.ts` exports `commands`, each `.css` restyles Zen. The way to mod Zen without touching the core |
 | `src/looks/` | Example looks (candy, pink, terminal, paper): CSS for Zen's own window, previewed with `pnpm ops look`, shipped by copying into `src/features/`. The `restyle` skill covers the workflow |
 | `src/commands/` | The command catalog, Zen's native commands and shared types |

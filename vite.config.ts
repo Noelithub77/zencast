@@ -60,6 +60,7 @@ export default defineConfig(({ mode }) =>
         build: { outDir: resolve(OUT_DIR, "settings"), emptyOutDir: true, target: "firefox140" },
       }
     : {
+        base: "./",
         plugins: [react(), tailwindcss(), documentCss()],
         resolve: { alias },
         publicDir: resolve(import.meta.dirname, "mod"),
@@ -73,9 +74,12 @@ export default defineConfig(({ mode }) =>
           // ZENCAST_PROFILE=1 keeps names readable in Gecko profiles.
           rolldownOptions: { output: { minify: !process.env.ZENCAST_PROFILE } },
           lib: {
-            entry: resolve(import.meta.dirname, "src/main.ts"),
+            entry: {
+              "zencast.uc": resolve(import.meta.dirname, "src/main.ts"),
+              "history-search.sys": resolve(import.meta.dirname, "src/browser/history-search/service.ts"),
+            },
             formats: ["es"],
-            fileName: () => "zencast.uc.mjs",
+            fileName: (_format, entry) => `${entry}.mjs`,
             cssFileName: "palette",
           },
         },

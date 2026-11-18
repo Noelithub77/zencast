@@ -20,8 +20,10 @@ export function timed<T>(metric: Metric, work: () => T): T {
   return result
 }
 
-export function perfSnapshot(): Record<Metric, number[]> {
-  return { open: [...samples.open], search: [...samples.search], web: [...samples.web] }
+export function perfSnapshot(reset = false): Record<Metric, number[]> {
+  const snapshot = { open: [...samples.open], search: [...samples.search], web: [...samples.web] }
+  if (reset) for (const list of Object.values(samples)) list.length = 0
+  return snapshot
 }
 
 let openStartedAt = 0

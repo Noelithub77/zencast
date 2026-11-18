@@ -740,6 +740,42 @@ const SCENARIOS: Scenario[] = [
       }`,
   },
   {
+    name: "history finds misspelled titles and metadata, preserves the input, and removes deleted visits",
+    body: String.raw`${READY}
+      const { PlacesUtils } = ChromeUtils.importESModule("resource://gre/modules/PlacesUtils.sys.mjs")
+      const url = "https://melville.health.workers.example/appointments/cinnabar"
+      const sibling = "https://melville.health.workers.example/appointments/ochre"
+      const title = "Melville Street Clinic"
+      const rows = () => resultTitles().filter((row) => row.startsWith(title))
+      const input = () => shadow().querySelector("[cmdk-input]")
+      try {
+        await PlacesUtils.history.insertMany([url, sibling].map((url) => ({ url, title, visits: [{ date: new Date() }] })))
+        press("ctrl+k", document.documentElement)
+        await until(paletteOpen)
+        const query = "mlvile worker"
+        typeQuery(query)
+        await until(() => rows().length === 1, 3000)
+        const kept = input().value === query
+        typeQuery("")
+        await frame()
+        typeQuery("!mlvile worker")
+        await until(() => rows().length === 2, 3000)
+        await PlacesUtils.history.update({ url, description: "Quarantine nutrition appointments", siteName: "Aster relay" })
+        typeQuery("quaratine nutrtion")
+        await until(() => rows().length === 1, 3000)
+        typeQuery("aster cynabar")
+        await until(() => rows().length === 1, 3000)
+        await PlacesUtils.history.remove(url)
+        await until(() => rows().length === 0, 3000)
+        typeQuery("mlvile worker")
+        await until(() => rows().length === 1, 3000)
+        return { ok: kept, detail: "Grouped root result, both History URLs, description and site-name matches, and live removal" }
+      } finally {
+        await dismiss().catch(() => {})
+        await PlacesUtils.history.remove([url, sibling])
+      }`,
+  },
+  {
     name: "a page's own shortcut wins over a zencast key, an unused one comes back to zencast, and ctrl+t always opens the palette",
     body: String.raw`${READY}
       // The page claims Ctrl+K and Ctrl+T; Firefox never gives it Ctrl+T.
@@ -2037,21 +2073,22 @@ export async function runBench(zen: Zen, options: { tabs: number; opens: number 
       await sleep(500)
 
       // Opens: key press to the first painted frame, measured by the mod itself.
-      const openStart = Zencast.perf().open.length
+      Zencast.perf(true)
+      const opens = []
       for (let i = 0; i < ${options.opens}; i++) {
         press("ctrl+k", document.documentElement)
         await until(paletteOpen)
         await frame(); await frame()
+        const sample = Zencast.perf(true).open.at(-1)
+        if (sample !== undefined) opens.push(sample)
         Zencast.close()
         await until(() => !paletteOpen())
         await sleep(30)
       }
-      const opens = Zencast.perf().open.slice(openStart)
-
       // Typing: each prefix of each query, as a keystroke would produce it.
       press("ctrl+k", document.documentElement)
       await until(paletteOpen)
-      const searchStart = Zencast.perf().search.length
+      Zencast.perf(true)
       const keystrokes = []
       const list = shadow().querySelector("[cmdk-list]")
       for (const query of ${JSON.stringify(QUERIES)}) {
@@ -2068,7 +2105,7 @@ export async function runBench(zen: Zen, options: { tabs: number; opens: number 
         typeQuery("")
         await frame()
       }
-      const searches = Zencast.perf().search.slice(searchStart)
+      const searches = Zencast.perf().search
       Zencast.close()
       return { tabs: gBrowser.tabs.length, opens, searches, keystrokes }`,
     180000,
@@ -2079,11 +2116,11 @@ export async function runBench(zen: Zen, options: { tabs: number; opens: number 
     return Array.isArray(value) ? value.filter((n): n is number => typeof n === "number") : []
   }
   const opens = numbers("opens")
-  const measured = { open: stats(opens.slice(1)), search: stats(numbers("searches")), keystroke: stats(numbers("keystrokes")) }
+  const measured = { open: stats(opens.length === 1 ? opens : opens.slice(1)), search: stats(numbers("searches")), keystroke: stats(numbers("keystrokes")) }
   const metrics = {
-    open: { ...measured.open, budget: BUDGETS.open, ok: measured.open.p95 <= BUDGETS.open },
-    search: { ...measured.search, budget: BUDGETS.search, ok: measured.search.p95 <= BUDGETS.search },
-    keystroke: { ...measured.keystroke, budget: BUDGETS.keystroke, ok: measured.keystroke.p95 <= BUDGETS.keystroke },
+    open: { ...measured.open, budget: BUDGETS.open, ok: opens.length === options.opens && opens.length > 0 && measured.open.p95 <= BUDGETS.open },
+    search: { ...measured.search, budget: BUDGETS.search, ok: measured.search.samples > 0 && measured.search.p95 <= BUDGETS.search },
+    keystroke: { ...measured.keystroke, budget: BUDGETS.keystroke, ok: measured.keystroke.samples > 0 && measured.keystroke.p95 <= BUDGETS.keystroke },
   }
   const tabs = "tabs" in raw && typeof raw.tabs === "number" ? raw.tabs : 0
   return { tabs, metrics, firstOpen: Math.round((opens[0] ?? 0) * 100) / 100 }

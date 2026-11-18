@@ -411,7 +411,7 @@ export function Palette() {
   const q = query.trim()
   const wantsSettings = !view && !scope && !engine && q.length >= 2
   const mods = useMods(context, scope?.id === "mods", root)
-  const history = useHistory(context, scope?.id === "history", q)
+  const history = useHistory(context, open && scope?.id === "history", q)
   const visited = useHistoryMatches(context, open && !view && !scope && !engine && q.length >= 2, q)
 
   const index = useMemo(() => {

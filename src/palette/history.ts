@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from "react"
 import { differenceInCalendarDays, differenceInCalendarMonths, differenceInCalendarYears, format } from "date-fns"
 
 import { bareHost } from "@/browser/hosts"
-import { closedTabs, reopenClosedTab, searchHistory, type ClosedTab, type HistoryQuery, type Visit } from "@/browser/history"
+import { closedTabs, historySearch, reopenClosedTab, type ClosedTab, type HistoryQuery, type Visit } from "@/browser/history"
 import { listTabs, tabUrl } from "@/browser/tabs"
 import type { WebResult } from "@/browser/urlbar"
 import type { CommandContext, PaletteItem } from "@/commands/types"
@@ -15,8 +15,9 @@ import { openActions } from "./sources"
 const DEBOUNCE_MS = 40
 const CLOSED = "Recently closed"
 export const WEB_AND_HISTORY = "Web and history"
-const SCOPE_QUERY: HistoryQuery = { order: "recent", limit: 300 }
-const ROOT_QUERY: HistoryQuery = { order: "frecent", limit: 5 }
+const SCOPE_QUERY = { grouped: false, limit: 300 }
+const ROOT_QUERY = { grouped: true, limit: 5 }
+const NO_VISITS: Visit[] = []
 
 /** "Today", "Yesterday", "3 days ago", "Last week", "2 weeks ago", "Last month", "5 months ago", "Last year". */
 export function relativeDay(ms: number, now = Date.now()): string {
@@ -116,23 +117,36 @@ export function withoutHistoryDuplicates(results: WebResult[], visits: Visit[]):
   })
 }
 
-/** Pages from history matching the text, searched again as it changes; the last ones stay up until the next arrive. */
-function useVisits(context: CommandContext | null, enabled: boolean, text: string, query: HistoryQuery): Visit[] {
-  const [visits, setVisits] = useState<Visit[]>([])
+/** Keep results tied to the text that requested them, including when the index updates mid-query. */
+function useVisits(context: CommandContext | null, enabled: boolean, text: string, query: Omit<HistoryQuery, "text">): Visit[] {
+  const [result, setResult] = useState<{ text: string; visits: Visit[] }>({ text: "", visits: NO_VISITS })
   useEffect(() => {
     if (!context || !enabled) return
     let live = true
+    let request = 0
+    let unsubscribe: (() => void) | undefined
     const timer = setTimeout(() => {
-      searchHistory(text, query)
-        .then((found) => live && setVisits(found))
-        .catch((error: unknown) => console.error("[zencast] history", error))
+      try {
+        const history = historySearch()
+        const refresh = () => {
+          const id = ++request
+          void history.search({ ...query, text }).then((visits) => {
+            if (live && id === request) setResult({ text, visits })
+          }).catch((error: unknown) => console.error("[zencast] history", error))
+        }
+        unsubscribe = history.subscribe(refresh)
+        refresh()
+      } catch (error) {
+        console.error("[zencast] loading history search", error)
+      }
     }, text ? DEBOUNCE_MS : 0)
     return () => {
       live = false
       clearTimeout(timer)
+      unsubscribe?.()
     }
   }, [context, enabled, text, query])
-  return enabled ? visits : []
+  return enabled && result.text === text ? result.visits : NO_VISITS
 }
 
 /** Rows for the "!" scope. */

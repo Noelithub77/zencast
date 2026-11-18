@@ -1,6 +1,6 @@
 // Operator entry point: `pnpm ops <command>`. Run `pnpm ops --help` for commands.
 import { spawnSync } from "node:child_process"
-import { existsSync, readdirSync, readFileSync } from "node:fs"
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs"
 import { cp, rm } from "node:fs/promises"
 import { join, resolve } from "node:path"
 import { parseArgs } from "node:util"
@@ -118,7 +118,7 @@ function runBuild(): boolean {
 
 function build() {
   const ok = runBuild()
-  const files = ["zencast.uc.mjs", "history-search.sys.mjs", "palette.css", "document.css", "settings/index.html"].map((file) => {
+  const files = ["zencast.uc.mjs", "history-search.sys.mjs", "site-extensions.sys.mjs", "site-extensions-parent.sys.mjs", "palette.css", "document.css", "settings/index.html"].map((file) => {
     const path = join(DIST, file)
     return { file, bytes: existsSync(path) ? readFileSync(path).byteLength : null }
   })
@@ -226,9 +226,22 @@ function count(name: "tabs" | "opens"): number {
   return value
 }
 
+/** A source file changed since the build, if any: headless runs would test stale code. Looks are read live by `look`. */
+function newerThanBuild(): string | null {
+  const built = statSync(join(DIST, "zencast.uc.mjs"), { throwIfNoEntry: false })?.mtimeMs ?? 0
+  for (const dir of ["src", "mod"]) {
+    for (const file of readdirSync(join(ROOT, dir), { recursive: true, encoding: "utf8" })) {
+      if (!file.startsWith(join("looks")) && statSync(join(ROOT, dir, file)).mtimeMs > built) return join(dir, file)
+    }
+  }
+  return null
+}
+
 /** Runs work against a fresh headless Zen and always shuts it down. */
 async function withZen<T>(work: (zen: Zen) => Promise<T>, size?: { width: number; height: number }): Promise<T> {
   if (!readTheme(DIST)) throw new Error("dist/zencast is missing; run pnpm ops build")
+  const stale = newerThanBuild()
+  if (stale) throw new Error(`${stale} changed after the last build; run pnpm ops build`)
   log("Starting headless Zen…")
   const zen = await launchZen({ sourceProfile: profileDir(), dist: DIST, bin: values["zen-bin"], ...size })
   try {

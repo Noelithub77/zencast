@@ -1,0 +1,269 @@
+/* Prompt navigator on chatgpt.com: a quiet rail of ticks on the right that opens into a list. */
+.zc-pn {
+  --zc-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --zc-row: 30px;
+  --zc-tick: rgb(0 0 0 / 0.18);
+  --zc-tick-on: rgb(0 0 0 / 0.72);
+  --zc-text: rgb(0 0 0 / 0.58);
+  --zc-text-on: rgb(0 0 0 / 0.88);
+  --zc-surface: rgb(255 255 255 / 0.84);
+  --zc-border: rgb(0 0 0 / 0.07);
+  --zc-hover: rgb(0 0 0 / 0.04);
+  --zc-glide: rgb(124 134 255 / 0.12);
+  --zc-shadow: 0 16px 40px -16px rgb(0 0 0 / 0.22), 0 2px 8px -2px rgb(0 0 0 / 0.06);
+  position: fixed;
+  top: 50%;
+  right: 14px;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  padding: 8px 4px;
+  border: 1px solid transparent;
+  border-radius: 16px;
+  background: transparent;
+  box-shadow: none;
+  font: 450 12.5px/1.2 var(--font-sans, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif);
+  opacity: 0.55;
+  transform: translateY(-50%);
+  transition:
+    opacity 0.3s ease,
+    transform 0.4s var(--zc-ease),
+    padding 0.4s var(--zc-ease),
+    background-color 0.35s ease,
+    border-color 0.35s ease,
+    box-shadow 0.4s ease,
+    backdrop-filter 0.35s ease;
+}
+
+:root.dark .zc-pn {
+  --zc-tick: rgb(255 255 255 / 0.2);
+  --zc-tick-on: rgb(255 255 255 / 0.85);
+  --zc-text: rgb(255 255 255 / 0.55);
+  --zc-text-on: rgb(255 255 255 / 0.92);
+  --zc-surface: rgb(36 36 38 / 0.82);
+  --zc-border: rgb(255 255 255 / 0.08);
+  --zc-hover: rgb(255 255 255 / 0.05);
+  --zc-glide: rgb(160 168 255 / 0.16);
+  --zc-shadow: 0 18px 44px -16px rgb(0 0 0 / 0.6), 0 2px 8px -2px rgb(0 0 0 / 0.3);
+}
+
+.zc-pn:hover,
+.zc-pn[data-reveal],
+.zc-pn[data-open] {
+  opacity: 1;
+}
+
+.zc-pn[data-empty] {
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(-50%) translateX(10px);
+}
+
+.zc-pn[data-open] {
+  padding: 6px;
+  border-color: var(--zc-border);
+  background: var(--zc-surface);
+  box-shadow: var(--zc-shadow);
+  backdrop-filter: blur(20px) saturate(1.5);
+}
+
+.zc-pn[data-edge="up"] {
+  animation: zc-pn-edge-up 0.36s var(--zc-ease);
+}
+
+.zc-pn[data-edge="down"] {
+  animation: zc-pn-edge-down 0.36s var(--zc-ease);
+}
+
+.zc-pn-track {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  max-height: 62vh;
+  overflow: hidden;
+  scrollbar-width: none;
+  overscroll-behavior: contain;
+}
+
+.zc-pn[data-open] .zc-pn-track {
+  overflow-y: auto;
+}
+
+/* Slides under the current prompt's row while the list is open. */
+.zc-pn-glide {
+  position: absolute;
+  inset: 0 0 auto;
+  height: var(--zc-row);
+  border-radius: 10px;
+  background: var(--zc-glide);
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(calc(var(--zc-at, 0) * var(--zc-row)));
+  transition:
+    transform 0.38s var(--zc-ease),
+    opacity 0.25s ease;
+}
+
+.zc-pn[data-open] .zc-pn-glide[data-on] {
+  opacity: 1;
+}
+
+.zc-pn-item {
+  all: unset;
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0;
+  box-sizing: border-box;
+  height: min(12px, calc(62vh / var(--zc-count, 1)));
+  padding: 0 4px;
+  border-radius: 10px;
+  cursor: pointer;
+  transition:
+    height 0.4s var(--zc-ease),
+    gap 0.4s var(--zc-ease),
+    padding 0.4s var(--zc-ease),
+    background-color 0.2s ease;
+}
+
+.zc-pn[data-open] .zc-pn-item {
+  height: var(--zc-row);
+  gap: 12px;
+  padding: 0 8px 0 12px;
+}
+
+.zc-pn[data-open] .zc-pn-item:hover {
+  background: var(--zc-hover);
+}
+
+.zc-pn-tick {
+  flex: none;
+  width: 10px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--zc-tick);
+  transition:
+    width 0.3s var(--zc-ease),
+    background-color 0.25s ease;
+}
+
+.zc-pn-item:hover .zc-pn-tick {
+  width: 15px;
+  background: var(--zc-tick-on);
+}
+
+.zc-pn-item[data-active] .zc-pn-tick {
+  width: 20px;
+  background: var(--zc-tick-on);
+}
+
+.zc-pn-label {
+  max-width: 0;
+  overflow: hidden;
+  color: var(--zc-text);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  opacity: 0;
+  transform: translateX(8px);
+  transition:
+    max-width 0.4s var(--zc-ease),
+    opacity 0.18s ease,
+    transform 0.4s var(--zc-ease),
+    color 0.2s ease;
+}
+
+/* Rows open one after another, top first; closing is immediate. */
+.zc-pn[data-open] .zc-pn-label {
+  max-width: 220px;
+  opacity: 1;
+  transform: none;
+  transition-delay: calc(min(var(--zc-i, 0), 14) * 16ms);
+}
+
+.zc-pn-item[data-active] .zc-pn-label,
+.zc-pn-item:hover .zc-pn-label {
+  color: var(--zc-text-on);
+}
+
+/* The prompt under the pointer, or the one a key just jumped to, beside the rail. */
+.zc-pn-peek {
+  position: absolute;
+  top: 0;
+  right: calc(100% + 8px);
+  box-sizing: border-box;
+  max-width: 260px;
+  padding: 7px 11px;
+  overflow: hidden;
+  border: 1px solid var(--zc-border);
+  border-radius: 11px;
+  background: var(--zc-surface);
+  box-shadow: var(--zc-shadow);
+  backdrop-filter: blur(20px) saturate(1.5);
+  color: var(--zc-text-on);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(calc(var(--zc-peek-y, 0px) - 50%)) translateX(6px) scale(0.98);
+  transition:
+    opacity 0.2s ease,
+    transform 0.34s var(--zc-ease);
+}
+
+.zc-pn-peek[data-show] {
+  opacity: 1;
+  transform: translateY(calc(var(--zc-peek-y, 0px) - 50%));
+}
+
+.zc-pn-peek[data-instant] {
+  transition: opacity 0.2s ease;
+}
+
+.zc-pn[data-open] .zc-pn-peek {
+  opacity: 0;
+}
+
+/* The prompt a jump lands on glows once. */
+.zc-pn-landed.zc-pn-landed {
+  animation: zc-pn-land 0.95s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes zc-pn-land {
+  0% {
+    box-shadow: 0 0 0 0 rgb(124 134 255 / 0);
+    transform: scale(1);
+  }
+  22% {
+    box-shadow: 0 0 0 3px rgb(124 134 255 / 0.42);
+    transform: scale(1.012);
+  }
+  100% {
+    box-shadow: 0 0 0 14px rgb(124 134 255 / 0);
+    transform: scale(1);
+  }
+}
+
+@keyframes zc-pn-edge-up {
+  40% {
+    transform: translateY(calc(-50% - 4px));
+  }
+}
+
+@keyframes zc-pn-edge-down {
+  40% {
+    transform: translateY(calc(-50% + 4px));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .zc-pn,
+  .zc-pn *,
+  .zc-pn-landed {
+    animation: none !important;
+    transition-duration: 1ms !important;
+    transition-delay: 0s !important;
+  }
+}

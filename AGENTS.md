@@ -11,6 +11,7 @@ Read `PREFERENCE.md` before changing the project's direction, wording, design or
 | `src/main.ts` | Mod entry: mounts the palette, keybinding engine and toasts per window, and undoes it all on unload |
 | `src/browser/` | Thin wrappers over Zen and Firefox internals, including the shared Places index and worker in `history-search/`, plus the settings button on Zencast's card in Sine |
 | `src/features/` | Drop-in features: each `.ts` exports `commands`, each `.css` restyles Zen. The way to mod Zen without touching the core |
+| `src/sites/` | Site extensions: per-site code that runs inside pages. Each built-in is `src/sites/<site>/<name>.ts` exporting `extension` (the `SiteExtension` contract in `types.ts`); `runtime/` is the content-process side, built as `site-extensions.sys.mjs` and loaded by a JSWindowActor. Custom CSS and JS from settings run through the same runtime |
 | `src/looks/` | Example looks (candy, pink, terminal, paper): CSS for Zen's own window, previewed with `pnpm ops look`, shipped by copying into `src/features/`. The `restyle` skill covers the workflow |
 | `src/commands/` | The command catalog, Zen's native commands and shared types |
 | `src/keys/` | Keybinding engine: matching, chords and `when` contexts |
@@ -19,7 +20,7 @@ Read `PREFERENCE.md` before changing the project's direction, wording, design or
 | `src/shared/` | Config schema (zod), key parsing and the theme shared by both bundles |
 | `src/gecko/globals.d.ts` | Types for the Gecko and Zen globals the mod uses |
 | `src/components/ui/` | shadcn components (Luma); edit through the shadcn CLI where possible |
-| `mod/` | Static mod files copied into the build: `theme.json` and Fluent strings |
+| `mod/` | Static mod files copied into the build: `theme.json`, Fluent strings and the site extensions parent actor |
 | `scripts/ops/` | The operator CLI |
 | `scripts/install/` | The public setup scripts, `install.sh` and its Windows twin `install.ps1` |
 | `docs/` | Distribution reference and the README's media |
@@ -46,7 +47,7 @@ On Windows, `ops` finds the default Zen profile under `%APPDATA%\zen` and launch
 - `site`: typecheck and build the landing page.
 - `deploy`: build the landing page, deploy it with wrangler and check the live page. It uses `CLOUDFLARE_API_TOKEN`, or the `cf` CLI's login.
 
-`e2e`, `bench`, `eval` and `media` copy Sine from the default profile into a temporary profile and never write to the original. Never drive the user's running Zen for tests.
+`e2e`, `bench`, `eval` and `media` refuse to run when a file in `src/` or `mod/` changed after the last build; run `pnpm ops build` first. They copy Sine from the default profile into a temporary profile and never write to the original. Never drive the user's running Zen for tests.
 
 ## Conventions
 
@@ -54,4 +55,5 @@ On Windows, `ops` finds the default Zen profile under `%APPDATA%\zen` and launch
 - Feedback after an action uses Zen's own toast through `notify()` in `src/browser/toast.ts`, not a custom overlay.
 - Treat performance as a constraint. Run `pnpm ops bench` after changes to the palette's render path. `ZENCAST_PROFILE=1 pnpm build` keeps names readable for Gecko profiles.
 - The palette stylesheet scans only the palette's own sources (`src/palette/palette.css`). Add a component's file there when the palette starts using it.
+- Site extensions grow through `SiteApi` in `src/sites/types.ts`: add a capability there and in `runtime/api.ts`, undone on stop. Keep a site's selectors in one place at the top of its file, since sites change their markup. The content actor module loads once per browser run, so runtime changes need a Zen restart.
 - Checks: `pnpm typecheck`, `pnpm lint`, `pnpm ops e2e`.

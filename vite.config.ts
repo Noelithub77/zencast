@@ -77,6 +77,8 @@ export default defineConfig(({ mode }) =>
             entry: {
               "zencast.uc": resolve(import.meta.dirname, "src/main.ts"),
               "history-search.sys": resolve(import.meta.dirname, "src/browser/history-search/service.ts"),
+              // Loaded in web content processes by the site extensions actor.
+              "site-extensions.sys": resolve(import.meta.dirname, "src/sites/runtime/child.ts"),
             },
             formats: ["es"],
             fileName: (_format, entry) => `${entry}.mjs`,

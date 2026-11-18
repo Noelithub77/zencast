@@ -198,6 +198,14 @@ const CORE: Command[] = [
     run: ({ win }) => void win.BrowserAddonUI.openAddonsMgr("addons://list/extension"),
   },
   {
+    id: "zencast.sites",
+    title: "Site extensions",
+    section: "Palette",
+    icon: PuzzleIcon,
+    keywords: "site extensions userscripts custom css js per site edit page",
+    run: ({ win }) => openSettings(win, "sites"),
+  },
+  {
     id: "zencast.folderManager",
     title: "Folder manager",
     section: "Folders",

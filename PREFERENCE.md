@@ -118,6 +118,17 @@ Zencast is a project, not a product. Describe it as a project everywhere.
 - **Prefixes (2026-10-28).** Like a chat box's "@ files, $ skills, / commands": a first character narrows the search. The owner left the set to the agent: `@` tabs, `/` commands, `#` bookmarks, `$` settings, `*` mods (every Sine mod, toggled with Enter), `!` history (asked for by the owner on 2026-10-31: recently closed tabs first, then every visited page grouped by relative day, "Today", "Yesterday", "2 days ago", "Last week", "Last month"). The placeholder lists them; the prefix becomes a chip that Backspace removes.
 - Best fuzzy search for speed and typo tolerance.
 
+### Site extensions (2026-11-19)
+
+- Per-site customisation, called site extensions. The first built-in brings back the old ChatGPT feature: in chats, Shift+Up/Down moves to the user prompt above or below.
+- No menu in the bar. Ctrl+T shows a "This site" section with the current site's extensions, on or off; Enter toggles one. A "Site extensions" settings tab lists them.
+- Authoring goes all in: built-in code plus custom CSS and JS per site in settings, with full browser power.
+- A robust, wide and extensible plugin system: any site, eventually anything an add-on can do and more (storage and so on). Build only what the prompt navigator needs now, but keep the foundation open (`SiteApi` grows by namespace).
+- Prompt navigator:
+  - Shift+Up/Down always jump, even while typing in ChatGPT's box, and the scroll glides smoothly with a soft glow on the landed prompt.
+  - A rail of ticks on the right lists every user prompt, with a hover preview, like ChatGPT's own; it lights up and animates on Shift+Up/Down too. Everything transitions smoothly.
+  - Shift+Left expands the rail into a calm list showing only the start of each prompt; Shift+Left again or Shift+Right collapses it. They toggle only when the chat box is empty or focus is elsewhere, so with text typed they still select text.
+
 ### Keys (the owner's current personal setup)
 
 | Key | Action |
@@ -171,6 +182,7 @@ Use Zen's native toast, the one that says "URL copied" on Ctrl+Shift+C, for mess
 - Treat performance as a constraint: build with it in mind, then benchmark and optimize so every interaction stays smooth.
 - Provide an `ops` entry point so agents can build, install, test, benchmark, record media, release and deploy without one-off scripts.
 - Never test against the owner's running Zen or real profile; tests use a throwaway headless profile.
+- **Refuse stale builds (2026-11-19).** Headless `ops` commands (`e2e`, `eval`, `bench`, `media`) refuse to run when a source file changed after the last build, rather than silently testing old code.
 - **Keep the owner's Zen current (2026-10-28).** After every finished change, install the build into the owner's profile with `pnpm ops install` (dry run first), without asking. Never restart their Zen; a restart loads the new build.
 - **Distribution:**
   - one-line setup (`curl | bash` and a PowerShell twin) that checks for Sine and installs it if needed;

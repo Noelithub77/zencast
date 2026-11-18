@@ -87,6 +87,8 @@ Start Zen and press `Ctrl+K`. Updates arrive through Sine whenever Zen restarts.
 
 **Containers and privacy.** Open something new in a container, move a tab to another container with or without its signed-in session, or reset a site's data and history from a tab. "Always open this site in a container" makes a site leave the default container on its own: a page of it opens in that container instead, in the same space, while a tab you put in a container yourself stays where it is.
 
+**Site extensions.** Code for one site, running inside its pages. On ChatGPT, `Shift+Up` and `Shift+Down` glide to the prompt above or below, even while typing, and a rail of ticks on the right marks every prompt, with a preview on hover. `Shift+Left` opens it into a list of each prompt's start; `Shift+Left` again, `Shift+Right` or `Esc` closes it. The palette opens with a "This site" section where `Enter` turns each extension on or off. Settings has a Site extensions page to write your own CSS and JS for any site; it runs with full browser access, so run only code you've read.
+
 **Mod overlap.** Lists the Sine mods you have on that claim one of Zencast's keys or do a job the palette already does, each with a way to turn it off.
 
 **Google account containers.** Zencast finds the Google accounts you're signed in to and gives each one its own container, named after its email. You sign in once in each, with the email already filled in. Signing in to another account offers a container for it. Only the list of emails is kept, never your cookies.

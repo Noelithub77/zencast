@@ -29,7 +29,7 @@ import { quickLink } from "./bookmarks"
 import { modItems } from "@/commands/mods"
 import { scopeFor, SCOPES, type Scope } from "./scopes"
 import { useHistory, useHistoryMatches, WEB_AND_HISTORY, withoutHistoryDuplicates } from "./history"
-import { assistantItem, defaultEngineName, openActions, queryItems, rootWithSettings, settingsSearchItem, webItems } from "./sources"
+import { assistantItem, defaultEngineName, openActions, queryItems, rootWithSettings, settingsSearchItem, THIS_SITE, webItems } from "./sources"
 import { getState, HOST_ID, setState, usePalette } from "./store"
 
 const WEB_DEBOUNCE_MS = 40
@@ -486,9 +486,10 @@ export function Palette() {
         .slice(0, RECENT_TABS)
       const current = tabs.filter((item) => item.id === here)
       const groups: Group[] = [
+        { section: THIS_SITE, items: root.filter((item) => item.section === THIS_SITE) },
         { section: "Recent tabs", items: recent },
         { section: "Current tab", items: current },
-        ...groupBySection(found.filter((item) => !isTabRow(item))),
+        ...groupBySection(found.filter((item) => !isTabRow(item) && item.section !== THIS_SITE)),
       ]
       return { groups: groups.filter((group) => group.items.length), suffix: "" }
     }

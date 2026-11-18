@@ -22,6 +22,27 @@ export function jumpId(jump: Pick<Jump, "kind" | "target">): string {
   return `jump:${jump.kind}:${jump.target}`
 }
 
+// A site extension written in settings: its CSS and JS run on every page whose host it matches.
+const customSiteSchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  matches: z.array(z.string()),
+  css: z.string().default(""),
+  js: z.string().default(""),
+  on: z.boolean().default(true),
+})
+
+export type CustomSite = z.infer<typeof customSiteSchema>
+
+const sitesSchema = z.object({
+  // Built-in site extensions are on unless their id is listed here.
+  off: z.array(z.string()).default([]),
+  custom: z.array(customSiteSchema).default([]),
+})
+
+/** What every content process needs to start site extensions, published through shared data. */
+export type SiteState = z.infer<typeof sitesSchema>
+
 const configSchema = z.object({
   version: z.literal(1).default(1),
   // Overrides of default bindings: command id -> key sequences. An empty list unbinds the command.
@@ -33,6 +54,7 @@ const configSchema = z.object({
   siteContainers: z.record(z.string(), z.number().int()).default({}),
   // The chat assistant that typed text and Ctrl+Shift+Esc go to, by its keyword in ASSISTANTS.
   assistant: z.enum(["gpt", "claude"]).default("gpt"),
+  sites: sitesSchema.default({ off: [], custom: [] }),
 })
 
 export type Config = z.infer<typeof configSchema>

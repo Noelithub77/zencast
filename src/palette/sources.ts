@@ -1,6 +1,7 @@
 import {
   Folder01Icon,
   Layers01Icon,
+  PuzzleIcon,
   Search01Icon,
   Settings01Icon,
   SlidersHorizontalIcon,
@@ -21,6 +22,7 @@ import {
   type ValuePref,
 } from "@/browser/settings-index"
 import { allFolders, breadcrumb, folderPath, openFolder } from "@/browser/folders"
+import { setSiteOn, siteEntriesForTab } from "@/browser/site-extensions"
 import { closeTab, duplicateTab, listTabs, pageTitle, selectTab, tabKey, tabUrl } from "@/browser/tabs"
 import { fillQuery } from "@/browser/bookmarks"
 import { defaultEngine, searchUrl, typedUrl, type WebResult } from "@/browser/urlbar"
@@ -197,9 +199,30 @@ function spaceItems(ctx: CommandContext): PaletteItem[] {
     }))
 }
 
+/** The section that leads the empty palette on a page with site extensions. */
+export const THIS_SITE = "This site"
+
+/** Site extensions for the current page, on or off; Enter toggles one in place. */
+function siteItems(ctx: CommandContext): PaletteItem[] {
+  return siteEntriesForTab(ctx.tab).map((entry) => ({
+    id: `site:${entry.id}`,
+    title: entry.title,
+    section: THIS_SITE,
+    icon: { kind: "icon", icon: PuzzleIcon },
+    keywords: `site extension ${entry.matches.join(" ")}`,
+    accessory: entry.on ? "On" : "Off",
+    accessoryColor: entry.on ? "var(--mint)" : "var(--faint)",
+    actions: [
+      { id: "toggle", title: entry.on ? "Turn off" : "Turn on", keepOpen: true, run: () => setSiteOn(entry.id, !entry.on) },
+      { id: "edit", title: "Edit in settings", keys: "ctrl+enter", run: () => openSettings(ctx.win, `sites/${entry.id}`) },
+    ],
+  }))
+}
+
 /** Everything searchable without a query-specific source; built synchronously on open. */
 export function rootItems(ctx: CommandContext, bindings: Map<string, string[]>, native: PaletteItem[]): PaletteItem[] {
   return [
+    ...inScope("commands", siteItems(ctx)),
     ...inScope("commands", commandItems(ctx, bindings)),
     ...inScope("commands", native),
     ...inScope("tabs", [...tabItems(ctx, bindings), ...folderItems(ctx, bindings), ...spaceItems(ctx)]),

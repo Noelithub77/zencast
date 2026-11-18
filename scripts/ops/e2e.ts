@@ -1322,7 +1322,7 @@ const SCENARIOS: Scenario[] = [
       const tabsTab = tabs.find((tab) => tab.textContent.trim() === "Tabs")
       tabsTab.focus()
       const vertical = await until(() => [...doc.querySelectorAll("[role=tabpanel] [role=switch]")].some((s) => s.getAttribute("aria-label") === "Vertical tabs"), 2000).catch(() => false)
-      const ok = nav.length === 5 && columns === spaces && icon.includes("logo") && tabs.length === 8 && vertical
+      const ok = nav.length === 6 && columns === spaces && icon.includes("logo") && tabs.length === 8 && vertical
       return { ok, detail: nav.join(", ") + "; " + columns + " space columns; favicon " + (icon.split("/").pop() || "missing") + "; settings tabs " + tabs.map((t) => t.textContent.trim()).join(" ") + (vertical ? "; Vertical tabs under Tabs" : "") }`,
   },
   {
@@ -1853,6 +1853,93 @@ const SCENARIOS: Scenario[] = [
       }`,
   },
   {
+    name: "a custom site extension runs its JS with the site API, leads the palette on its site and stops when turned off there",
+    body: String.raw`${READY}
+      const CONFIG = "zencast.config"
+      const probe = {
+        id: "kiwi-probe",
+        title: "Kiwi probe",
+        matches: ["127.0.0.1"],
+        css: "body { color: rgb(1, 2, 3) }",
+        js: "document.title = 'probe ' + typeof site.keys + ' ' + typeof ChromeUtils + ' ' + getComputedStyle(document.body).color; site.onCleanup(() => { document.title = 'stopped' })",
+        on: true,
+      }
+      try {
+        Services.prefs.setStringPref(CONFIG, JSON.stringify({ version: 1, sites: { off: [], custom: [probe] } }))
+        const tab = newTab("http://127.0.0.1:${LOCAL_PORT}/")
+        const title = () => tab.linkedBrowser.contentTitle
+        const ran = await until(() => title().startsWith("probe") && title(), 10000).catch(() => title())
+        gBrowser.selectedBrowser.focus()
+        press("ctrl+k", document.documentElement)
+        await until(paletteOpen)
+        const first = await until(() => resultTitles()[0], 3000).catch(() => "")
+        press("enter")
+        const stopped = await until(() => title() === "stopped", 3000).catch(() => false)
+        const off = JSON.parse(Services.prefs.getStringPref(CONFIG)).sites.custom[0].on === false
+        await dismiss()
+        gBrowser.removeTab(tab)
+        return {
+          ok: ran === "probe function object rgb(1, 2, 3)" && first.startsWith("Kiwi probe") && stopped && off,
+          detail: "ran: " + ran + " | first row: " + first + " | " + (stopped ? "stopped" : "still running") + (off ? ", saved off" : ""),
+        }
+      } finally {
+        Services.prefs.clearUserPref(CONFIG)
+      }`,
+  },
+  {
+    name: "chatgpt prompt navigator jumps between prompts on Shift+Up/Down and opens its list on Shift+Left",
+    body: String.raw`${READY}
+      // The test profile resolves chatgpt.com to the local server, over plain http.
+      const PREFS = { "network.dns.localDomains": "chatgpt.com", "network.stricttransportsecurity.preloadlist": false, "dom.security.https_first": false, "dom.security.https_first_schemeless": false }
+      for (const [name, value] of Object.entries(PREFS)) typeof value === "string" ? Services.prefs.setStringPref(name, value) : Services.prefs.setBoolPref(name, value)
+      const arrow = (name) => {
+        const tip = Cc["@mozilla.org/text-input-processor;1"].createInstance(Ci.nsITextInputProcessor)
+        tip.beginInputTransactionForTests(window)
+        const shift = new KeyboardEvent("", { key: "Shift", code: "ShiftLeft", keyCode: 16 })
+        const key = new KeyboardEvent("", { key: "Arrow" + name, code: "Arrow" + name, keyCode: { Left: 37, Up: 38, Right: 39, Down: 40 }[name] })
+        tip.keydown(shift)
+        tip.keydown(key)
+        tip.keyup(key)
+        tip.keyup(shift)
+      }
+      const tab = newTab("http://chatgpt.com:${LOCAL_PORT}/chat")
+      const state = () => {
+        try {
+          return JSON.parse(tab.linkedBrowser.contentTitle)
+        } catch {
+          return null
+        }
+      }
+      const settled = (top) => until(() => Math.abs((state()?.top ?? -1) - top) <= 2 && state(), 3000).catch(() => state())
+      try {
+        const ready = await until(() => state()?.rows === 6 && state(), 10000).catch(() => state())
+        gBrowser.selectedBrowser.focus()
+        await sleep(200)
+        arrow("Down")
+        const one = await settled(884)
+        arrow("Down")
+        const two = await settled(1784)
+        const landed = await until(() => state()?.landed, 2000).catch(() => false)
+        arrow("Up")
+        const back = await settled(884)
+        arrow("Left")
+        const opened = await until(() => state()?.open && state(), 2000).catch(() => state())
+        arrow("Right")
+        const closed = await until(() => state() && !state().open, 2000).catch(() => false)
+        Services.prefs.setStringPref("zencast.config", JSON.stringify({ version: 1, sites: { off: ["chatgpt.prompts"], custom: [] } }))
+        const removed = await until(() => state()?.rows === -1, 3000).catch(() => false)
+        return {
+          ok: ready?.rows === 6 && one?.active === 1 && two?.active === 2 && landed && back?.top === 884 && opened?.open && ready.label.endsWith("…") && closed && removed,
+          detail: "rows " + ready?.rows + " (" + ready?.label + ") | tops " + [one?.top, two?.top, back?.top].join(" → ") + " active " + [one?.active, two?.active, back?.active].join(",")
+            + (landed ? " | landed" : " | no landing") + " | list " + (opened?.open ? "opened" : "stayed shut") + (closed ? ", closed" : ", stuck open") + (removed ? " | removed when off" : " | still shown when off"),
+        }
+      } finally {
+        gBrowser.removeTab(tab)
+        Services.prefs.clearUserPref("zencast.config")
+        for (const name of Object.keys(PREFS)) Services.prefs.clearUserPref(name)
+      }`,
+  },
+  {
     name: "mod overlap finds mods on Zencast's keys and turns one off through Sine",
     body: String.raw`${READY}
       const utils = ChromeUtils.importESModule("chrome://userscripts/content/core/utils.sys.mjs").default
@@ -1914,8 +2001,34 @@ const SCENARIOS: Scenario[] = [
   },
 ]
 
+// A ChatGPT-shaped chat for the prompt navigator: an inner scroller under a sticky header, six
+// prompts 900px apart. The page reports the navigator's state in its title for the scenario to read.
+const CHAT_FIXTURE = `<!doctype html><html class="light"><title>chat</title>
+<style>body { margin: 0 } #scroller { position: fixed; inset: 0; overflow-y: auto } #page-header { position: sticky; top: 0; height: 52px; background: #fff } .turn { height: 900px }</style>
+<div id="scroller"><div id="page-header"></div>${Array.from(
+  { length: 6 },
+  (_, i) =>
+    `<div class="turn"><div data-message-author-role="user"><div class="user-message-bubble-color"><div class="whitespace-pre-wrap">Prompt ${i} about quokkas, wombats and numbats living together</div></div></div><p>Answer</p></div>`,
+).join("")}</div>
+<script>
+  setInterval(() => {
+    const rail = document.querySelector(".zc-pn")
+    const rows = rail ? [...rail.querySelectorAll(".zc-pn-item")] : []
+    document.title = JSON.stringify({
+      top: Math.round(scroller.scrollTop),
+      rows: rail ? rows.length : -1,
+      open: !!rail && rail.hasAttribute("data-open"),
+      active: rows.findIndex((row) => row.hasAttribute("data-active")),
+      label: rail?.querySelector(".zc-pn-label")?.textContent ?? "",
+      landed: !!document.querySelector(".zc-pn-landed"),
+    })
+  }, 50)
+</script>`
+
 export async function runScenarios(zen: Zen): Promise<ScenarioResult[]> {
-  const server = createServer((_, response) => response.writeHead(200, { "content-type": "text/html" }).end("<title>Kiwi dev server</title>"))
+  const server = createServer((request, response) =>
+    response.writeHead(200, { "content-type": "text/html" }).end(request.url === "/chat" ? CHAT_FIXTURE : "<title>Kiwi dev server</title>"),
+  )
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve))
   const address = server.address()
   const port = String(typeof address === "object" && address ? address.port : 0)

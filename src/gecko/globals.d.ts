@@ -47,7 +47,7 @@ declare global {
     readonly currentURI: nsIURI
     readonly contentPrincipal: nsIPrincipal
     readonly contentDocument: Document | null
-    readonly browsingContext: { readonly sessionHistory: SessionHistory | null } | null
+    readonly browsingContext: { readonly sessionHistory: SessionHistory | null; readonly currentWindowGlobal: WindowGlobalParent | null } | null
     reload(): void
     reloadWithFlags(flags: number): void
     purgeSessionHistory(): void
@@ -333,6 +333,60 @@ declare global {
       getMostRecentWindow(type: string): Window | null
       getEnumerator(type: string): Iterable<Window>
     }
+    /** Parent process message manager; its sharedData reaches every content process. */
+    ppmm: { readonly sharedData: { set(key: string, value: unknown): void; delete(key: string): void; flush(): void } }
+    /** Content process message manager, the read side of ppmm.sharedData. */
+    cpmm: { readonly sharedData: SharedDataReader }
+  }
+
+  interface SharedDataReader extends EventTarget {
+    get(key: string): unknown
+  }
+
+  /** Fired on cpmm.sharedData when the parent flushes new values. */
+  interface SharedDataChangeEvent extends Event {
+    readonly changedKeys: string[]
+  }
+
+  interface WindowActorSide {
+    esModuleURI: string
+    events?: Record<string, { capture?: boolean; createActor?: boolean }>
+  }
+
+  interface WindowActorOptions {
+    parent?: { esModuleURI: string }
+    child: WindowActorSide
+    matches?: string[]
+    allFrames?: boolean
+    messageManagerGroups?: string[]
+    /** Lets the child load in ordinary web content processes. */
+    safeForUntrustedWebProcess?: boolean
+  }
+
+  interface WindowGlobalParent {
+    getActor(name: string): { sendAsyncMessage(name: string, data?: unknown): void }
+  }
+
+  /** Base class of the child half of a JSWindowActor, running in the page's content process. */
+  class JSWindowActorChild {
+    readonly contentWindow: Window | null
+    readonly document: Document | null
+    readonly docShell: { readonly chromeEventHandler: EventTarget | null }
+    sendAsyncMessage(name: string, data?: unknown): void
+  }
+
+  interface GeckoSandbox {
+    readonly __brand: "GeckoSandbox"
+  }
+
+  /** Components.utils, for sandboxes that run user code against a page. */
+  var Cu: {
+    Sandbox(
+      principal: nsIPrincipal,
+      options: { sandboxPrototype?: Window; wantXrays?: boolean; sandboxName?: string; wantGlobalProperties?: string[] },
+    ): GeckoSandbox
+    evalInSandbox(source: string, sandbox: GeckoSandbox, version?: string, filename?: string, line?: number): unknown
+    nukeSandbox(sandbox: GeckoSandbox): void
   }
 
   interface SubprocessProcess {
@@ -551,6 +605,8 @@ declare global {
   }
 
   interface GeckoChromeUtils {
+    registerWindowActor(name: string, options: WindowActorOptions): void
+    unregisterWindowActor(name: string): void
     importESModule<K extends keyof GeckoModuleMap>(
       url: K,
       options?: { global?: "shared" | "current" | "contextual" },
@@ -585,6 +641,14 @@ declare global {
     }
     /** Hooks installed by the mod for the settings page and benchmarks. */
     Zencast?: ZencastApi
+    /** Chrome-only helpers on any window, including a page's seen from its content process. */
+    readonly windowUtils: {
+      readonly AUTHOR_SHEET: number
+      loadSheetUsingURIString(url: string, type: number): void
+      removeSheetUsingURIString(url: string, type: number): void
+    }
+    /** The page's own constructor, for code whose global (a system module) has none. */
+    readonly MutationObserver: typeof MutationObserver
   }
 
   interface ZencastApi {

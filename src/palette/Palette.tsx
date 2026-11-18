@@ -28,7 +28,7 @@ import { buildIndex, isStrongMatch, search } from "./search"
 import { quickLink } from "./bookmarks"
 import { modItems } from "@/commands/mods"
 import { scopeFor, SCOPES, type Scope } from "./scopes"
-import { useHistory, useHistoryMatches, WEB_AND_HISTORY } from "./history"
+import { useHistory, useHistoryMatches, WEB_AND_HISTORY, withoutHistoryDuplicates } from "./history"
 import { assistantItem, defaultEngineName, openActions, queryItems, rootWithSettings, settingsSearchItem, webItems } from "./sources"
 import { getState, HOST_ID, setState, usePalette } from "./store"
 
@@ -521,7 +521,7 @@ export function Palette() {
     else if (!url && !strong) out.push({ section: "Search", items: searchItems })
     out.push(...groupBySection(ranked))
     // Pages from history lead the web results in one section; a page found in both is listed once.
-    const webList = webItems(context, web.filter((result) => !visited.urls.has(result.url)), q)
+    const webList = webItems(context, withoutHistoryDuplicates(web, visited.visits), q)
     if (url || strong) webList.unshift(...searchItems)
     const merged = [...visited.items, ...webList]
     if (merged.length) out.push({ section: WEB_AND_HISTORY, items: merged })

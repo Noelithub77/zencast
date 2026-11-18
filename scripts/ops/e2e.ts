@@ -701,28 +701,42 @@ const SCENARIOS: Scenario[] = [
       }`,
   },
   {
-    name: "the root search lists live history under web and history, above the settings search",
+    name: "root search groups history URLs with the same title and host around the newest visit",
     body: String.raw`${READY}
       const { PlacesUtils } = ChromeUtils.importESModule("resource://gre/modules/PlacesUtils.sys.mjs")
-      const url = "https://zenquoll.example/notes"
-      await PlacesUtils.history.insert({ url, title: "Zenquoll notes", visits: [{ date: new Date(Date.now() - 86_400_000) }] })
+      const yesterday = new Date()
+      yesterday.setDate(yesterday.getDate() - 1)
+      yesterday.setHours(14, 23, 0, 0)
+      const pages = [
+        ...Array.from({ length: 5 }, (_, i) => ({
+          url: "https://zenquoll.example/older-" + i,
+          title: "Zenquoll notes",
+          visits: Array.from({ length: 4 }, (_, j) => ({ date: new Date(yesterday.getTime() - (i + j + 1) * 86_400_000) })),
+        })),
+        { url: "https://www.zenquoll.example/latest", title: "Zenquoll notes", visits: [{ date: yesterday }] },
+        { url: "https://other.example/notes", title: "Zenquoll notes", visits: [{ date: yesterday }] },
+        { url: "https://zenquoll.example/guide", title: "Zenquoll guide", visits: [{ date: yesterday }] },
+      ]
+      await PlacesUtils.history.insertMany(pages)
       const headings = () => [...shadow().querySelectorAll("[cmdk-group-heading]:not([hidden])")].map((h) => h.textContent)
+      const notes = () => resultTitles().filter((title) => title.includes("Zenquoll notes"))
       try {
         press("ctrl+k", document.documentElement)
         await until(paletteOpen)
         typeQuery("zenquoll")
-        const row = await until(() => [...shadow().querySelectorAll("[cmdk-item]")].find((item) => item.textContent.includes("Zenquoll notes")), 3000).catch(() => null)
+        await until(() => resultTitles().some((title) => title.includes("Zenquoll guide")), 3000)
         const order = headings()
         const merged = order.indexOf("Web and history")
         const settings = order.indexOf("Settings")
-        const marked = !!row && row.textContent.includes("Yesterday")
+        const rows = notes()
+        const newest = rows.find((title) => title.includes("zenquoll.example"))
         return {
-          ok: !!row && marked && merged >= 0 && settings > merged && !order.includes("Web"),
-          detail: (row ? "history row " + (marked ? "marked Yesterday" : "unmarked") : "no history row") + "; sections: " + order.join(", "),
+          ok: rows.length === 2 && newest?.includes("Yesterday, 14:23") && rows.some((title) => title.includes("other.example")) && merged >= 0 && settings > merged,
+          detail: rows.join(" | ") + "; sections: " + order.join(", "),
         }
       } finally {
         await dismiss().catch(() => {})
-        await PlacesUtils.history.remove(url)
+        await PlacesUtils.history.remove(pages.map(({ url }) => url))
       }`,
   },
   {

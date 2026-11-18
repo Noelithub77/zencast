@@ -7,6 +7,7 @@ import { differenceInCalendarDays, differenceInCalendarMonths, differenceInCalen
 import { bareHost } from "@/browser/hosts"
 import { closedTabs, reopenClosedTab, searchHistory, type ClosedTab, type HistoryQuery, type Visit } from "@/browser/history"
 import { listTabs, tabUrl } from "@/browser/tabs"
+import type { WebResult } from "@/browser/urlbar"
 import type { CommandContext, PaletteItem } from "@/commands/types"
 import { fuzzyFilter } from "./search"
 import { openActions } from "./sources"
@@ -86,13 +87,33 @@ function matchItems(ctx: CommandContext, visits: Visit[]): PaletteItem[] {
   const now = Date.now()
   return visits
     .filter((visit) => !open.has(visit.url))
-    .map((visit) => ({
-      ...visitItem(ctx, visit, now),
-      scope: undefined,
-      section: WEB_AND_HISTORY,
-      accessory: relativeDay(visit.visited, now),
-      accessoryColor: "var(--faint)",
-    }))
+    .map((visit) => {
+      const item = visitItem(ctx, visit, now)
+      const days = differenceInCalendarDays(now, visit.visited)
+      return {
+        ...item,
+        scope: undefined,
+        section: WEB_AND_HISTORY,
+        accessory: days <= 0 ? item.accessory : days < 7 ? `${item.section}, ${format(visit.visited, "HH:mm")}` : item.section,
+        accessoryColor: "var(--faint)",
+      }
+    })
+}
+
+function pageKey(url: string, title: string): string | null {
+  const host = bareHost(url)
+  return host && title ? `${host}\n${title}` : null
+}
+
+/** The URL bar can return another path from a history group already represented in the palette. */
+export function withoutHistoryDuplicates(results: WebResult[], visits: Visit[]): WebResult[] {
+  const urls = new Set(visits.map((visit) => visit.url))
+  const pages = new Set(visits.map((visit) => pageKey(visit.url, visit.title)))
+  return results.filter((result) => {
+    if (result.kind !== "url") return true
+    const page = pageKey(result.url, result.title)
+    return !urls.has(result.url) && (page === null || !pages.has(page))
+  })
 }
 
 /** Pages from history matching the text, searched again as it changes; the last ones stay up until the next arrive. */
@@ -127,13 +148,9 @@ export function useHistory(context: CommandContext | null, enabled: boolean, tex
 
 /**
  * The best matching pages from history for the root search, each marked with when it was last
- * visited. Pages open in a tab are left to the tab rows. `urls` lists every page found, so the
- * web results can skip them too.
+ * visited. Pages open in a tab are left to the tab rows. The web results also skip these visits.
  */
-export function useHistoryMatches(context: CommandContext | null, enabled: boolean, text: string): { items: PaletteItem[]; urls: Set<string> } {
+export function useHistoryMatches(context: CommandContext | null, enabled: boolean, text: string): { items: PaletteItem[]; visits: Visit[] } {
   const visits = useVisits(context, enabled, text, ROOT_QUERY)
-  return useMemo(() => {
-    const urls = new Set(visits.map((visit) => visit.url))
-    return { items: context && visits.length ? matchItems(context, visits) : [], urls }
-  }, [context, visits])
+  return useMemo(() => ({ items: context && visits.length ? matchItems(context, visits) : [], visits }), [context, visits])
 }

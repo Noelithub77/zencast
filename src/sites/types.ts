@@ -9,8 +9,11 @@ export type KeyHandler = (event: KeyboardEvent) => boolean | void
  * as extensions need more; add to it here and in `runtime/api.ts`.
  */
 export interface SiteApi {
-  /** The page's window and document, seen through Xray wrappers; `window.wrappedJSObject` is the page's own view. */
-  readonly window: Window
+  /**
+   * The page's window and document, seen through Xray wrappers; `window.wrappedJSObject` is the page's own
+   * view. The window has the page's constructors: `new site.window.PointerEvent(…)`.
+   */
+  readonly window: Window & typeof globalThis
   readonly document: Document
   /** The page's host, without "www.". */
   readonly host: string
@@ -20,6 +23,12 @@ export interface SiteApi {
   keys(bindings: Record<string, KeyHandler>): () => void
   /** addEventListener that is removed when the extension stops. */
   listen(target: EventTarget, type: string, handler: (event: Event) => void, options?: AddEventListenerOptions): () => void
+  /**
+   * Evaluates `expression` as a module script in the page's own realm, where its modules and React
+   * state are live (a sandbox gets fresh copies), and resolves with its value as a string, or
+   * "error: …" if it throws. Carries the page's CSP nonce; rejects after `timeoutMs`.
+   */
+  runInPage(expression: string, timeoutMs?: number): Promise<string>
   /** Calls back at most once per frame while `target` changes; stops with the extension. */
   observe(target: Node, callback: () => void, options?: MutationObserverInit): () => void
   /** Runs when the extension is turned off or the page goes away. */

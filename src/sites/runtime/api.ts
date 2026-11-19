@@ -13,7 +13,7 @@ const isKeyboardEvent = (event: Event): event is KeyboardEvent => "key" in event
  * `keyTarget` is the tab's chrome event handler: listening there in the capture phase sees keys
  * before any listener the page registered.
  */
-export function createSiteApi(win: Window, keyTarget: EventTarget): SiteRun {
+export function createSiteApi(win: Window & typeof globalThis, keyTarget: EventTarget): SiteRun {
   const cleanups = new Set<() => void>()
   let stopped = false
 
@@ -66,6 +66,30 @@ export function createSiteApi(win: Window, keyTarget: EventTarget): SiteRun {
       )
     },
     listen,
+    runInPage(expression, timeoutMs = 30_000) {
+      const doc = win.document
+      const event = `zencast-page-${Math.random().toString(36).slice(2)}`
+      return new Promise<string>((resolve, reject) => {
+        let timer = 0
+        const unlisten = listen(win, event, (result) => {
+          win.clearTimeout(timer)
+          unlisten()
+          resolve(String("detail" in result ? result.detail : ""))
+        })
+        timer = win.setTimeout(() => {
+          unlisten()
+          reject(new Error("The page script never answered (blocked by the page's CSP?)"))
+        }, timeoutMs)
+        const script = doc.createElement("script")
+        script.type = "module"
+        // Pages with a strict CSP only run scripts carrying their nonce, which Xrays can read.
+        const nonce = [...doc.querySelectorAll("script")].map((existing) => existing.nonce).find(Boolean)
+        if (nonce) script.nonce = nonce
+        script.textContent = `Promise.resolve().then(async () => (${expression})).then((value) => String(value), (error) => "error: " + error).then((detail) => window.dispatchEvent(new CustomEvent(${JSON.stringify(event)}, { detail })))`
+        doc.documentElement.append(script)
+        script.remove()
+      })
+    },
     observe(target, callback, options = { childList: true, subtree: true }) {
       let frame = 0
       const observer = new win.MutationObserver(() => {

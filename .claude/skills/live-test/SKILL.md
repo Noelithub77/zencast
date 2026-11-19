@@ -31,6 +31,8 @@ Live pages load, re-render and animate on their own clock. Fixed sleeps give fal
 - Report numbers and ids (`index@seconds`, scroll tops, counts), not booleans, so one run explains itself.
 - Read the extension's state from what it renders (rows, `data-active`, `--zc-*` properties), the way the owner sees it.
 - One question per run. A failing step is evidence; rerun once before changing code, since live sites are noisy.
+- Runs cost the owner's account: every signed-in run loads the page as they would, plus whatever API calls the page, the extension and the probe make. About 40 ChatGPT runs in an hour got their account a 429 `Too many requests` on the conversation API (2026-11-19), which also hits their own browser. Batch questions into one run, keep repeats to two or three, and stop at the first 429.
+- To learn what moves the page, hook it from the page's realm: inject a nonce-carrying `<script type="module">` (as `SiteApi.runInPage` does) that wraps `Element.prototype.scrollTo` or a property setter and logs `new Error().stack`. Scrolls from the extension go through Xrays and don't show up, so the log holds only the page's own. Keep backslashes out of probes: `ops page` embeds them in a template string, so build regexes and newlines another way (`String.fromCharCode(10)`).
 
 ## Capture a real page
 
@@ -58,5 +60,8 @@ return "<!doctype html>\n" + copy.outerHTML
 - With Dark Reader on, hydration fails and ChatGPT re-renders the whole document about 3 s after load, dropping nodes it doesn't own from `<html>`.
 - `GET /api/auth/session` gives `accessToken`; `GET /backend-api/conversation/<id>` with `Authorization: Bearer <token>` gives `mapping` and `current_node`. Walk `parent` from `current_node` for the branch shown. The API can hold user messages the page never renders; `src/sites/chatgpt/conversation.ts` reads it.
 - Fetch through the page (`window.fetch`) so its cookies apply, and parse with `JSON.parse(await response.text())` to stay clear of the page's compartment.
+- Older turns arrive 10 at a time from `/backend-api/conversations/<id>/messages?before=…` only as the reader nears the top. `src/sites/chatgpt/preload.ts` loads them all on open with ChatGPT's own loader. The bundle is Rspack ESM: the modulepreload chunk ending in `export{… as __webpack_require__}` gives the module cache (`__webpack_require__.c`). Import it only from the page's realm, since `import()` from a sandbox gets a second copy of every module and blanks the page.
+- The component whose props hold `historyLoadingContent` renders the turns: `entries` lists every loaded turn (`turnKey`), and a hook holds the list API (`getEntryGeometry(key)` → `{startPx, endPx}`, `scrollToKey`, `getRowElement`). Geometry is a guess until a turn has rendered once and exact after, so `scrollToKey` misses unmeasured turns too.
+- ChatGPT keeps the view a set distance from the bottom, and holds the passage being read in place with its own scroll loop, so a scroll it didn't expect can be pulled back as turns re-measure. A mouse `pointerdown` on the scroller (grabbing the scrollbar) makes it let go.
 
 The temporary profile has none of the owner's browser extensions. When a bug only shows in their Zen, load them in an `eval --signed-in` script with `AddonManager.installTemporaryAddon(new FileUtils.File(path))` from copies of the `.xpi` files in their profile's `extensions/` folder, and bisect. Extensions start with default settings, and a VPN extension can stop pages loading.

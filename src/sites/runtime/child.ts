@@ -32,7 +32,7 @@ function runScript(win: Window, run: SiteRun, title: string, source: string) {
   Cu.evalInSandbox(source, sandbox, "latest", `zencast-site:${encodeURIComponent(title)}`, 1)
 }
 
-function start(entry: SiteEntry, win: Window, keyTarget: EventTarget): SiteRun {
+function start(entry: SiteEntry, win: Window & typeof globalThis, keyTarget: EventTarget): SiteRun {
   const run = createSiteApi(win, keyTarget)
   try {
     if (entry.kind === "builtin") {

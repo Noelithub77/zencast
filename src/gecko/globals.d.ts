@@ -369,7 +369,8 @@ declare global {
 
   /** Base class of the child half of a JSWindowActor, running in the page's content process. */
   class JSWindowActorChild {
-    readonly contentWindow: Window | null
+    /** The page's window, with its own constructors (`new win.PointerEvent(…)`), seen through Xrays. */
+    readonly contentWindow: (Window & typeof globalThis) | null
     readonly document: Document | null
     readonly docShell: { readonly chromeEventHandler: EventTarget | null }
     sendAsyncMessage(name: string, data?: unknown): void

@@ -2,15 +2,16 @@
 .zc-pn {
   --zc-ease: cubic-bezier(0.22, 1, 0.36, 1);
   --zc-row: 30px;
-  --zc-tick: rgb(0 0 0 / 0.18);
-  --zc-tick-on: rgb(0 0 0 / 0.72);
-  --zc-text: rgb(0 0 0 / 0.58);
-  --zc-text-on: rgb(0 0 0 / 0.88);
-  --zc-surface: rgb(255 255 255 / 0.84);
-  --zc-border: rgb(0 0 0 / 0.07);
-  --zc-hover: rgb(0 0 0 / 0.04);
-  --zc-glide: rgb(124 134 255 / 0.12);
-  --zc-shadow: 0 16px 40px -16px rgb(0 0 0 / 0.22), 0 2px 8px -2px rgb(0 0 0 / 0.06);
+  /* Canvas and CanvasText follow the page's color-scheme, so light and dark need no theme class. */
+  --zc-tick: color-mix(in srgb, CanvasText 34%, transparent);
+  --zc-tick-on: color-mix(in srgb, CanvasText 90%, transparent);
+  --zc-text: color-mix(in srgb, CanvasText 62%, transparent);
+  --zc-text-on: CanvasText;
+  --zc-surface: color-mix(in srgb, Canvas 86%, transparent);
+  --zc-border: color-mix(in srgb, CanvasText 9%, transparent);
+  --zc-hover: color-mix(in srgb, CanvasText 6%, transparent);
+  --zc-glide: rgb(140 150 255 / 0.16);
+  --zc-shadow: 0 16px 40px -16px rgb(0 0 0 / 0.4), 0 2px 8px -2px rgb(0 0 0 / 0.14);
   position: fixed;
   top: 50%;
   right: 14px;
@@ -24,7 +25,7 @@
   background: transparent;
   box-shadow: none;
   font: 450 12.5px/1.2 var(--font-sans, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif);
-  opacity: 0.55;
+  opacity: 0.85;
   transform: translateY(-50%);
   transition:
     opacity 0.3s ease,
@@ -34,18 +35,6 @@
     border-color 0.35s ease,
     box-shadow 0.4s ease,
     backdrop-filter 0.35s ease;
-}
-
-:root.dark .zc-pn {
-  --zc-tick: rgb(255 255 255 / 0.2);
-  --zc-tick-on: rgb(255 255 255 / 0.85);
-  --zc-text: rgb(255 255 255 / 0.55);
-  --zc-text-on: rgb(255 255 255 / 0.92);
-  --zc-surface: rgb(36 36 38 / 0.82);
-  --zc-border: rgb(255 255 255 / 0.08);
-  --zc-hover: rgb(255 255 255 / 0.05);
-  --zc-glide: rgb(160 168 255 / 0.16);
-  --zc-shadow: 0 18px 44px -16px rgb(0 0 0 / 0.6), 0 2px 8px -2px rgb(0 0 0 / 0.3);
 }
 
 .zc-pn:hover,
@@ -118,7 +107,7 @@
   justify-content: flex-end;
   gap: 0;
   box-sizing: border-box;
-  height: min(12px, calc(62vh / var(--zc-count, 1)));
+  height: min(16px, calc(62vh / var(--zc-count, 1)));
   padding: 0 4px;
   border-radius: 10px;
   cursor: pointer;
@@ -141,9 +130,9 @@
 
 .zc-pn-tick {
   flex: none;
-  width: 10px;
-  height: 2px;
-  border-radius: 2px;
+  width: 14px;
+  height: 3px;
+  border-radius: 3px;
   background: var(--zc-tick);
   transition:
     width 0.3s var(--zc-ease),
@@ -151,12 +140,12 @@
 }
 
 .zc-pn-item:hover .zc-pn-tick {
-  width: 15px;
+  width: 20px;
   background: var(--zc-tick-on);
 }
 
 .zc-pn-item[data-active] .zc-pn-tick {
-  width: 20px;
+  width: 26px;
   background: var(--zc-tick-on);
 }
 

@@ -2,9 +2,9 @@ import type { CustomSite, SiteState } from "@/shared/config"
 import type { SiteExtension } from "./types"
 
 // Each file in src/sites/<site>/ that exports `extension` is a built-in; helpers beside it export none.
-const FILES = import.meta.glob<SiteExtension | undefined>(["./*/*.ts", "!./runtime/*"], { eager: true, import: "extension" })
+const FILES = import.meta.glob<{ extension?: SiteExtension }>(["./*/*.ts", "!./runtime/*"], { eager: true })
 
-export const SITE_EXTENSIONS: SiteExtension[] = Object.values(FILES).filter((extension) => extension !== undefined)
+export const SITE_EXTENSIONS: SiteExtension[] = Object.values(FILES).flatMap((file) => (file.extension ? [file.extension] : []))
 
 /** A built-in or custom extension with whether it is on, in the shape every surface lists. */
 export type SiteEntry =

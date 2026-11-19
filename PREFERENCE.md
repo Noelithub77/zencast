@@ -128,6 +128,8 @@ Zencast is a project, not a product. Describe it as a project everywhere.
   - Shift+Up/Down always jump, even while typing in ChatGPT's box, and the scroll glides smoothly with a soft glow on the landed prompt.
   - A rail of ticks on the right lists every user prompt, with a hover preview, like ChatGPT's own; it lights up and animates on Shift+Up/Down too. Everything transitions smoothly.
   - Shift+Left expands the rail into a calm list showing only the start of each prompt; Shift+Left again or Shift+Right collapses it. They toggle only when the chat box is empty or focus is elsewhere, so with text typed they still select text.
+  - Every prompt is listed, not only the ones ChatGPT has rendered (it virtualizes long chats). The rail starts from the prompts on screen and a cache for the browser session, and fills from ChatGPT's own conversation API in the background. Prompts the API holds but the page never shows are left out.
+- Live testing (2026-11-19): agents test site extensions against real sites signed in as the owner, in the throwaway headless profile, plus local captures of real pages. The owner allowed copying all their cookies for this. Captures stay out of git, in `fixtures/real/`.
 
 ### Keys (the owner's current personal setup)
 

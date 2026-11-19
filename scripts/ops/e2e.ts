@@ -39,6 +39,8 @@ const PLACES = String.raw`const { PlacesUtils } = ChromeUtils.importESModule("re
 
 // A dev server the runner starts on a free port, written into scenario bodies in place of this token.
 const LOCAL_PORT = "__LOCAL_PORT__"
+// The fixture chat's id, in the path the prompt navigator reads it from.
+const CHAT_ID = "00000000-0000-4000-8000-000000000001"
 
 const SCENARIOS: Scenario[] = [
   {
@@ -1887,7 +1889,7 @@ const SCENARIOS: Scenario[] = [
       }`,
   },
   {
-    name: "chatgpt prompt navigator jumps between prompts on Shift+Up/Down and opens its list on Shift+Left",
+    name: "chatgpt prompt navigator lists every prompt from the API, jumps on Shift+Up/Down to rendered and unrendered ones, and opens its list on Shift+Left",
     body: String.raw`${READY}
       // The test profile resolves chatgpt.com to the local server, over plain http.
       const PREFS = { "network.dns.localDomains": "chatgpt.com", "network.stricttransportsecurity.preloadlist": false, "dom.security.https_first": false, "dom.security.https_first_schemeless": false }
@@ -1902,7 +1904,7 @@ const SCENARIOS: Scenario[] = [
         tip.keyup(key)
         tip.keyup(shift)
       }
-      const tab = newTab("http://chatgpt.com:${LOCAL_PORT}/chat")
+      const tab = newTab("http://chatgpt.com:${LOCAL_PORT}/c/${CHAT_ID}")
       const state = () => {
         try {
           return JSON.parse(tab.linkedBrowser.contentTitle)
@@ -1910,18 +1912,27 @@ const SCENARIOS: Scenario[] = [
           return null
         }
       }
-      const settled = (top) => until(() => Math.abs((state()?.top ?? -1) - top) <= 2 && state(), 3000).catch(() => state())
+      // A prompt's top lands 16px under the 52px header: prompt i at 900i - 16.
+      const settled = (top) => until(() => Math.abs((state()?.top ?? -1) - top) <= 2 && state(), 4000).catch(() => state())
       try {
+        // Opened at the end, the API's six prompts show; the one after the end doesn't.
         const ready = await until(() => state()?.rows === 6 && state(), 10000).catch(() => state())
         gBrowser.selectedBrowser.focus()
         await sleep(200)
-        arrow("Down")
-        const one = await settled(884)
-        arrow("Down")
-        const two = await settled(1784)
-        const landed = await until(() => state()?.landed, 2000).catch(() => false)
         arrow("Up")
-        const back = await settled(884)
+        const one = await settled(4484)
+        arrow("Up")
+        const two = await settled(3584)
+        const landed = await until(() => state()?.landed, 2000).catch(() => false)
+        arrow("Down")
+        const back = await settled(4484)
+        // Four quick presses chain to prompt 1, which isn't rendered when the glide starts.
+        for (let i = 0; i < 4; i++) {
+          arrow("Up")
+          await sleep(30)
+        }
+        const far = await settled(884)
+        const farLanded = await until(() => state()?.landed, 2000).catch(() => false)
         arrow("Left")
         const opened = await until(() => state()?.open && state(), 2000).catch(() => state())
         arrow("Right")
@@ -1929,8 +1940,8 @@ const SCENARIOS: Scenario[] = [
         Services.prefs.setStringPref("zencast.config", JSON.stringify({ version: 1, sites: { off: ["chatgpt.prompts"], custom: [] } }))
         const removed = await until(() => state()?.rows === -1, 3000).catch(() => false)
         return {
-          ok: ready?.rows === 6 && one?.active === 1 && two?.active === 2 && landed && back?.top === 884 && opened?.open && ready.label.endsWith("…") && closed && removed,
-          detail: "rows " + ready?.rows + " (" + ready?.label + ") | tops " + [one?.top, two?.top, back?.top].join(" → ") + " active " + [one?.active, two?.active, back?.active].join(",")
+          ok: ready?.rows === 6 && ready.rendered < 6 && ready.active === 5 && one?.active === 5 && two?.active === 4 && landed && Math.abs(back?.top - 4484) <= 2 && back.active === 5 && Math.abs(far?.top - 884) <= 2 && far?.active === 1 && far.rows === 6 && farLanded && opened?.open && ready.label.endsWith("…") && closed && removed,
+          detail: "rows " + ready?.rows + " with " + ready?.rendered + " rendered, active " + ready?.active + " (" + ready?.label + ") | tops " + [one?.top, two?.top, back?.top, far?.top].join(" → ") + " active " + [one?.active, two?.active, back?.active, far?.active].join(",") + (farLanded ? " | landed far" : " | far not landed")
             + (landed ? " | landed" : " | no landing") + " | list " + (opened?.open ? "opened" : "stayed shut") + (closed ? ", closed" : ", stuck open") + (removed ? " | removed when off" : " | still shown when off"),
         }
       } finally {
@@ -2002,20 +2013,31 @@ const SCENARIOS: Scenario[] = [
 ]
 
 // A ChatGPT-shaped chat for the prompt navigator: an inner scroller under a sticky header, six
-// prompts 900px apart. The page reports the navigator's state in its title for the scenario to read.
+// prompts 900px apart. Like ChatGPT, it opens at the end and renders only the turns near the screen,
+// a frame after a scroll; the full chat comes from the API routes below, with one more prompt after
+// the end that the page never shows, as ChatGPT's API sometimes has. The page reports the navigator's
+// state in its title for the scenario to read.
+const CHAT_PROMPTS = Array.from({ length: 6 }, (_, i) => ({ id: `t${i}`, text: `Prompt ${i} about quokkas, wombats and numbats living together` }))
 const CHAT_FIXTURE = `<!doctype html><html class="light"><title>chat</title>
 <style>body { margin: 0 } #scroller { position: fixed; inset: 0; overflow-y: auto } #page-header { position: sticky; top: 0; height: 52px; background: #fff } .turn { height: 900px }</style>
-<div id="scroller"><div id="page-header"></div>${Array.from(
-  { length: 6 },
-  (_, i) =>
-    `<div class="turn"><div data-message-author-role="user"><div class="user-message-bubble-color"><div class="whitespace-pre-wrap">Prompt ${i} about quokkas, wombats and numbats living together</div></div></div><p>Answer</p></div>`,
-).join("")}</div>
+<div id="scroller"><div id="page-header"></div>${CHAT_PROMPTS.map(() => `<div class="turn"></div>`).join("")}</div>
 <script>
+  const prompts = ${JSON.stringify(CHAT_PROMPTS)}
+  const turns = [...document.querySelectorAll(".turn")]
+  const renderNear = () => turns.forEach((turn, i) => {
+    const near = turn.offsetTop < scroller.scrollTop + scroller.clientHeight + 200 && turn.offsetTop + 900 > scroller.scrollTop - 200
+    if (near && !turn.firstChild) turn.innerHTML = '<div data-turn-key="' + prompts[i].id + '"><div data-user-message-bubble="true"><div class="whitespace-pre-wrap">' + prompts[i].text + '</div></div><p>Answer</p></div>'
+    if (!near && turn.firstChild) turn.replaceChildren()
+  })
+  scroller.scrollTop = scroller.scrollHeight
+  renderNear()
+  scroller.addEventListener("scroll", () => requestAnimationFrame(renderNear))
   setInterval(() => {
     const rail = document.querySelector(".zc-pn")
     const rows = rail ? [...rail.querySelectorAll(".zc-pn-item")] : []
     document.title = JSON.stringify({
       top: Math.round(scroller.scrollTop),
+      rendered: document.querySelectorAll("[data-turn-key]").length,
       rows: rail ? rows.length : -1,
       open: !!rail && rail.hasAttribute("data-open"),
       active: rows.findIndex((row) => row.hasAttribute("data-active")),
@@ -2025,10 +2047,30 @@ const CHAT_FIXTURE = `<!doctype html><html class="light"><title>chat</title>
   }, 50)
 </script>`
 
+/** The fixture chat as ChatGPT's API returns it: a tree from the root to `current_node`, with a hidden system turn. */
+function chatConversation() {
+  const mapping: Record<string, { message: unknown; parent: string | null }> = { root: { message: { id: "root", author: { role: "system" }, content: { parts: [""] }, metadata: { is_visually_hidden_from_conversation: true } }, parent: null } }
+  let parent = "root"
+  for (const { id, text } of CHAT_PROMPTS) {
+    mapping[id] = { message: { id, author: { role: "user" }, content: { content_type: "text", parts: [text] }, metadata: {} }, parent }
+    mapping[`${id}-answer`] = { message: { id: `${id}-answer`, author: { role: "assistant" }, content: { parts: ["Answer"] }, metadata: {} }, parent: id }
+    parent = `${id}-answer`
+  }
+  mapping.unshown = { message: { id: "unshown", author: { role: "user" }, content: { content_type: "text", parts: ["A prompt the page never shows"] }, metadata: {} }, parent }
+  mapping["unshown-answer"] = { message: { id: "unshown-answer", author: { role: "assistant" }, content: { parts: ["Answer"] }, metadata: {} }, parent: "unshown" }
+  return { mapping, current_node: "unshown-answer" }
+}
+
 export async function runScenarios(zen: Zen): Promise<ScenarioResult[]> {
-  const server = createServer((request, response) =>
-    response.writeHead(200, { "content-type": "text/html" }).end(request.url === "/chat" ? CHAT_FIXTURE : "<title>Kiwi dev server</title>"),
-  )
+  const server = createServer((request, response) => {
+    const json = (body: unknown) => response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(body))
+    if (request.url === "/api/auth/session") return json({ accessToken: "fixture-token" })
+    if (request.url === `/backend-api/conversation/${CHAT_ID}`) {
+      if (request.headers.authorization !== "Bearer fixture-token") return response.writeHead(401).end()
+      return json(chatConversation())
+    }
+    response.writeHead(200, { "content-type": "text/html" }).end(request.url === `/c/${CHAT_ID}` ? CHAT_FIXTURE : "<title>Kiwi dev server</title>")
+  })
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve))
   const address = server.address()
   const port = String(typeof address === "object" && address ? address.port : 0)

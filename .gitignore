@@ -22,3 +22,6 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Captures of real pages, with the owner's data; never commit
+fixtures/real/

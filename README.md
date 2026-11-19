@@ -178,7 +178,7 @@ Zencast is a template for customising Zen, or any Firefox, from the inside. A Si
 | --- | --- |
 | [`AGENTS.md`](AGENTS.md) | Map of the code and its conventions |
 | [`.claude/skills/`](.claude/skills) | Add a command, restyle Zen, find Zen and Firefox internals, ship a release |
-| `pnpm ops` | Build, install into a profile, probe a live Zen with `eval`, preview looks, run e2e and benchmarks headless |
+| `pnpm ops` | Build, install into a profile, probe a live Zen with `eval` and real sites with `page`, preview looks, run e2e and benchmarks headless |
 | [`scripts/install/`](scripts/install) | The one-line setup, ready to point at your fork |
 | [`docs/distribution.md`](docs/distribution.md) | How the mod ships and updates through Sine |
 

@@ -1,13 +1,25 @@
 // Moves between your own prompts in a ChatGPT chat: Shift+Up/Down jumps with an eased scroll and a
 // glow on the prompt it lands on, a rail of ticks on the right marks each prompt, and Shift+Left opens
 // the rail into a list of each prompt's first words.
+//
+// ChatGPT keeps only the turns near the screen in the page and loads older ones as you scroll up, so
+// the list comes from three places: the prompts on screen right away, the list this tab saw last
+// time, and the chat from ChatGPT's own API in the background. The API also says which prompt every
+// message answers, so the prompt being read is known even when its bubble isn't rendered, and API
+// prompts the page never shows are dropped. A jump to a prompt that isn't rendered glides toward an
+// estimate of where it sits and lands on it once ChatGPT renders it.
 import type { SiteApi, SiteExtension } from "../types"
+import { conversationId, fetchConversation, type Conversation, type Prompt } from "./conversation"
 import css from "./prompt-navigator.css?raw"
 
-// ChatGPT's markup, kept in one place for when it changes.
-const PROMPT = '[data-message-author-role="user"]'
+// ChatGPT's markup, kept in one place for when it changes. Prompts are tried newest markup first
+// (2026-11: `data-user-message-bubble`, before it `data-message-author-role`); the first that matches wins.
+const PROMPTS = ["[data-user-message-bubble]", '[data-message-author-role="user"]']
 const PROMPT_TEXT = ".whitespace-pre-wrap"
-const BUBBLE = '[class*="user-message-bubble"]'
+const BUBBLE = '[data-user-message-bubble], [class*="user-message-bubble"]'
+// A turn's key is the id of its first message; a prompt's turn is keyed by the prompt's own id.
+const TURN = "data-turn-key"
+const PROMPT_ID = [TURN, "data-message-id"]
 const HEADER = "#page-header"
 
 const LABEL_CHARS = 46
@@ -15,18 +27,61 @@ const ROW_PX = 30
 const OPEN_MS = 420
 const REVEAL_MS = 1500
 const LANDING_GAP = 16
+const SEEK_PASSES = 60
+const SEEK_WAIT_MS = 120
+const REFETCH_MS = 5000
+const CACHE_PREFIX = "zencast.prompts."
 
 const isElement = (target: EventTarget | null): target is Element => !!target && "closest" in target
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value))
 const easeOutCubic = (t: number) => 1 - (1 - t) ** 3
+const tidy = (text: string) => text.replace(/\s+/g, " ").trim()
 
 /** The first few words of a prompt, cut at a word. */
-function label(prompt: Element): string {
-  const text = (prompt.querySelector(PROMPT_TEXT)?.textContent ?? prompt.textContent ?? "").replace(/\s+/g, " ").trim()
+function label(text: string): string {
   if (text.length <= LABEL_CHARS) return text || "…"
   const cut = text.slice(0, LABEL_CHARS)
   const space = cut.lastIndexOf(" ")
   return `${(space > LABEL_CHARS / 2 ? cut.slice(0, space) : cut).replace(/[\s,.;:]+$/, "")}…`
+}
+
+interface Rendered extends Prompt {
+  element: Element
+}
+
+/** A rendered element and the index of the prompt it belongs to. */
+interface Placed {
+  index: number
+  element: Element
+}
+
+/** The prompts ChatGPT has in the page now, in order. */
+function renderedPrompts(doc: Document): Rendered[] {
+  const found = PROMPTS.map((selector) => [...doc.querySelectorAll(selector)]).find((elements) => elements.length) ?? []
+  return found.map((element, i) => {
+    let id = ""
+    for (const attribute of PROMPT_ID) id ||= element.closest(`[${attribute}]`)?.getAttribute(attribute) ?? ""
+    const text = tidy(element.querySelector(PROMPT_TEXT)?.textContent ?? element.textContent ?? "")
+    return { id: id || `page-${i}`, text, element }
+  })
+}
+
+/** Adds prompts seen in the page that the list doesn't have yet, next to their rendered neighbours. */
+function mergeRendered(list: Prompt[], seen: Rendered[]): Prompt[] {
+  const next = [...list]
+  let previous = -1
+  seen.forEach((prompt, i) => {
+    let at = next.findIndex((known) => known.id === prompt.id)
+    if (at < 0) {
+      const later = seen.slice(i + 1).find((other) => next.some((known) => known.id === other.id))
+      at = previous >= 0 ? previous + 1 : later ? next.findIndex((known) => known.id === later.id) : next.length
+      next.splice(at, 0, { id: prompt.id, text: prompt.text })
+    } else if (prompt.text && next[at].text !== prompt.text) {
+      next[at] = { id: prompt.id, text: prompt.text }
+    }
+    previous = at
+  })
+  return next
 }
 
 function start(site: SiteApi) {
@@ -47,23 +102,35 @@ function start(site: SiteApi) {
   root.append(track, peek)
   doc.documentElement.append(root)
 
-  let prompts: Element[] = []
+  let prompts: Prompt[] = []
+  let rendered: Rendered[] = []
+  let chat: string | null = null
+  let fetched: Conversation | null = null
+  let hidden = new Set<string>()
+  let fetchedAt = 0
+  let tail: string | null = null
+  // Whether the reader has scrolled, jumped or clicked since the chat opened.
+  let moved = false
   const rows: HTMLElement[] = []
-  const labels: string[] = []
   let active = -1
   let open = false
   let hovering = false
   let scroller: Element | null = null
+  let busy = false
   let animation = 0
+  let seekTimer = 0
   let target = -1
   let revealTimer = 0
   let openTimer = 0
   let scrollFrame = 0
+  let stopped = false
 
   site.onCleanup(() => {
+    stopped = true
     root.remove()
     win.clearTimeout(revealTimer)
     win.clearTimeout(openTimer)
+    win.clearTimeout(seekTimer)
     win.cancelAnimationFrame(animation)
     win.cancelAnimationFrame(scrollFrame)
     for (const landed of doc.querySelectorAll(".zc-pn-landed")) landed.classList.remove("zc-pn-landed")
@@ -71,14 +138,33 @@ function start(site: SiteApi) {
 
   const reducedMotion = () => win.matchMedia("(prefers-reduced-motion: reduce)").matches
 
+  function readCache(id: string): Prompt[] {
+    try {
+      const saved: unknown = JSON.parse(win.sessionStorage.getItem(CACHE_PREFIX + id) ?? "[]")
+      return Array.isArray(saved) ? saved.filter((item): item is Prompt => typeof item?.id === "string" && typeof item?.text === "string") : []
+    } catch {
+      return []
+    }
+  }
+
+  function writeCache() {
+    if (!chat) return
+    try {
+      win.sessionStorage.setItem(CACHE_PREFIX + chat, JSON.stringify(prompts))
+    } catch {
+      // Storage can be full or blocked; the list still works for this page.
+    }
+  }
+
   /** The element that scrolls the chat; ChatGPT scrolls an inner container, not the page. */
   function chatScroller(): Element {
     if (scroller?.isConnected) return scroller
-    for (let node = prompts[0]?.parentElement ?? null; node; node = node.parentElement) {
+    const start = rendered[0]?.element ?? doc.querySelector(`[${TURN}]`)
+    for (let node = start?.parentElement ?? null; node; node = node.parentElement) {
       const { overflowY } = win.getComputedStyle(node)
       if ((overflowY === "auto" || overflowY === "scroll") && node.scrollHeight > node.clientHeight) return (scroller = node)
     }
-    return (scroller = doc.scrollingElement ?? doc.documentElement)
+    return doc.scrollingElement ?? doc.documentElement
   }
 
   function viewport(element: Element): { top: number; height: number } {
@@ -107,7 +193,7 @@ function start(site: SiteApi) {
     } else {
       peek.style.setProperty("--zc-peek-y", `${y}px`)
     }
-    peek.textContent = labels[index] ?? ""
+    peek.textContent = label(prompts[index]?.text ?? "")
     peek.setAttribute("data-show", "")
   }
 
@@ -130,21 +216,44 @@ function start(site: SiteApi) {
     if (top < track.scrollTop || top + ROW_PX > track.scrollTop + view) track.scrollTo({ top: top - view / 2 + ROW_PX / 2, behavior })
   }
 
-  /** The prompt being read: the last one whose top is in the upper part of the chat. */
-  function currentPrompt(): number {
-    if (!prompts.length) return -1
-    const view = viewport(chatScroller())
-    const line = Math.max(landingLine(view) + 4, view.top + view.height * 0.4)
-    let index = 0
-    for (let i = 0; i < prompts.length; i++) if (prompts[i].getBoundingClientRect().top <= line) index = i
-    return index
+  const indexOf = (id: string) => prompts.findIndex((prompt) => prompt.id === id)
+
+  /** Rendered prompt bubbles with their place in the list, top to bottom. */
+  function bubbles(): Placed[] {
+    return rendered.map(({ id, element }) => ({ index: indexOf(id), element })).filter((item) => item.index >= 0 && item.element.isConnected)
   }
 
-  function refresh() {
-    const next = [...doc.querySelectorAll(PROMPT)]
-    if (next.length === prompts.length && next.every((prompt, i) => prompt === prompts[i])) return
-    prompts = next
-    scroller = null
+  /**
+   * Rendered turns with the prompt each belongs to, top to bottom. The API says which prompt a turn
+   * answers; without it, a turn belongs to the last prompt rendered above it.
+   */
+  function turns(): Placed[] {
+    const keyed = [...doc.querySelectorAll(`[${TURN}]`)]
+    if (!keyed.length) return bubbles()
+    let last: string | null = null
+    const placed: Placed[] = []
+    for (const element of keyed) {
+      const key = element.getAttribute(TURN) ?? ""
+      const bubble = rendered.find((prompt) => element.contains(prompt.element))
+      const owner: string | null = fetched?.owners.get(key) ?? bubble?.id ?? last
+      last = owner
+      const index = owner ? indexOf(owner) : -1
+      if (index >= 0) placed.push({ index, element })
+    }
+    return placed
+  }
+
+  /** The prompt being read: the one whose turn is at the upper part of the chat. */
+  function currentPrompt(): number {
+    const shown = turns()
+    if (!shown.length) return prompts.length ? Math.max(0, active) : -1
+    const view = viewport(chatScroller())
+    const line = Math.max(landingLine(view) + 4, view.top + view.height * 0.4)
+    const above = shown.filter((item) => item.element.getBoundingClientRect().top <= line)
+    return above.length ? above[above.length - 1].index : Math.max(0, shown[0].index - 1)
+  }
+
+  function renderRows() {
     while (rows.length < prompts.length) {
       const row = make("button", "zc-pn-item")
       row.setAttribute("type", "button")
@@ -155,21 +264,92 @@ function start(site: SiteApi) {
       track.append(row)
     }
     while (rows.length > prompts.length) rows.pop()?.remove()
-    labels.length = 0
     prompts.forEach((prompt, i) => {
-      const text = label(prompt)
-      labels.push(text)
+      const text = label(prompt.text)
       const row = rows[i]
-      row.setAttribute("aria-label", text)
+      if (row.getAttribute("aria-label") !== text) row.setAttribute("aria-label", text)
       if (row.firstChild && row.firstChild.textContent !== text) row.firstChild.textContent = text
     })
     root.style.setProperty("--zc-count", String(Math.max(1, prompts.length)))
     root.toggleAttribute("data-empty", prompts.length < 2 && !open)
-    if (!animation) {
+    if (!busy) {
       for (const row of rows) row.removeAttribute("data-active")
       active = -2
       setActive(currentPrompt())
     }
+  }
+
+  function setPrompts(next: Prompt[]) {
+    const same = next.length === prompts.length && next.every((prompt, i) => prompt.id === prompts[i].id && prompt.text === prompts[i].text)
+    if (same) return
+    prompts = next
+    writeCache()
+    renderRows()
+  }
+
+  /**
+   * ChatGPT opens a chat at its end, so until the reader moves, the last rendered turn is the chat's
+   * last. Its key marks where the page's chat ends, which the API can't say.
+   */
+  /** Returns whether the tail moved. */
+  function noteTail(): boolean {
+    if (moved) return false
+    const element = chatScroller()
+    if (element.scrollHeight - element.scrollTop - element.clientHeight > 2.5 * element.clientHeight) return false
+    const keyed = doc.querySelectorAll(`[${TURN}]`)
+    const last = keyed[keyed.length - 1]?.getAttribute(TURN) ?? tail
+    if (last === tail) return false
+    tail = last
+    return true
+  }
+
+  /**
+   * Drops API prompts after the chat's last turn, which the page never shows (ChatGPT's API can hold
+   * prompts its page folds away). A prompt the page renders always comes back.
+   */
+  function prune(all: Prompt[], owners: Map<string, string>) {
+    const position = (id: string) => all.findIndex((prompt) => prompt.id === id)
+    const end = tail ? position(owners.get(tail) ?? "") : -1
+    const shown = new Set(rendered.map((prompt) => prompt.id))
+    all.forEach((prompt, i) => {
+      if (shown.has(prompt.id)) hidden.delete(prompt.id)
+      else if (end >= 0 && i > end) hidden.add(prompt.id)
+    })
+  }
+
+  /** The full chat from ChatGPT; asked again when the page shows a prompt it didn't have. */
+  async function loadChat(id: string) {
+    fetchedAt = Date.now()
+    const conversation = await fetchConversation(win, id).catch(() => null)
+    if (stopped || chat !== id || !conversation?.prompts.length) return
+    fetched = conversation
+    refresh()
+  }
+
+  function refresh() {
+    const id = conversationId(win.location.pathname)
+    rendered = renderedPrompts(doc)
+    if (id !== chat) {
+      chat = id
+      fetched = null
+      hidden = new Set()
+      tail = null
+      moved = false
+      scroller = null
+      stopScrolling()
+      prompts = []
+      setPrompts(mergeRendered(id ? readCache(id) : [], rendered))
+      renderRows()
+      if (id) void loadChat(id)
+      return
+    }
+    if (rendered[0] && !rendered[0].element.isConnected) scroller = null
+    noteTail()
+    if (!fetched) return setPrompts(mergeRendered(prompts, rendered))
+    prune(fetched.prompts, fetched.owners)
+    setPrompts(mergeRendered(fetched.prompts.filter((prompt) => !hidden.has(prompt.id)), rendered))
+    const known = new Set(fetched.prompts.map((prompt) => prompt.id))
+    if (chat && rendered.some((prompt) => !known.has(prompt.id)) && Date.now() - fetchedAt > REFETCH_MS) void loadChat(chat)
   }
 
   function reveal(index: number) {
@@ -183,7 +363,7 @@ function start(site: SiteApi) {
   }
 
   function land(prompt: Element) {
-    const bubble = prompt.querySelector(BUBBLE) ?? prompt
+    const bubble = prompt.matches(BUBBLE) ? prompt : (prompt.querySelector(BUBBLE) ?? prompt)
     bubble.classList.remove("zc-pn-landed")
     // Restarts the animation when the same prompt is landed on twice.
     bubble.getBoundingClientRect()
@@ -192,42 +372,89 @@ function start(site: SiteApi) {
   }
 
   function stopScrolling() {
-    if (!animation) return
     win.cancelAnimationFrame(animation)
+    win.clearTimeout(seekTimer)
     animation = 0
+    seekTimer = 0
+    busy = false
     target = -1
   }
 
-  function scrollToPrompt(index: number) {
-    const prompt = prompts[index]
-    const element = chatScroller()
+  const elementFor = (index: number) => {
+    const id = prompts[index]?.id
+    return id ? rendered.find((prompt) => prompt.id === id && prompt.element.isConnected)?.element : undefined
+  }
+
+  /** The scroll offset that lands a prompt, exact when it's rendered and estimated from rendered turns when not. */
+  function destination(index: number, element: Element): { top: number; exact: boolean } {
     const view = viewport(element)
-    const from = element.scrollTop
+    const line = landingLine(view)
+    const offset = (node: Element) => element.scrollTop + node.getBoundingClientRect().top - line
     const max = element.scrollHeight - element.clientHeight
-    const to = clamp(from + prompt.getBoundingClientRect().top - landingLine(view), 0, max)
-    stopScrolling()
+    const exact = elementFor(index)
+    if (exact) return { top: clamp(offset(exact), 0, max), exact: true }
+    const shown = turns()
+    const first = shown[0]
+    const last = shown[shown.length - 1]
+    if (!first || !last) return { top: clamp((index / Math.max(1, prompts.length)) * element.scrollHeight, 0, max), exact: false }
+    const span = last.index - first.index
+    const perPrompt = span > 0 ? (offset(last.element) - offset(first.element)) / span : 2 * view.height
+    // A prompt whose bubble isn't rendered sits above the first rendered turn (even its own answer's) or
+    // below the last. Above everything loaded, the top is as far as it goes; ChatGPT loads older turns there.
+    const top = index > last.index ? offset(last.element) + (index - last.index) * perPrompt : offset(first.element) - (first.index - index + 1) * perPrompt
+    return { top: clamp(top, 0, max), exact: false }
+  }
+
+  function scrollToPrompt(index: number, pass = 0) {
+    moved = true
+    const element = chatScroller()
+    const from = element.scrollTop
+    win.cancelAnimationFrame(animation)
+    win.clearTimeout(seekTimer)
+    busy = true
     target = index
     setActive(index)
-    reveal(index)
-    // "instant" also overrides a smooth scroll-behavior the page may set.
-    if (reducedMotion() || Math.abs(to - from) < 2) {
-      element.scrollTo({ top: to, behavior: "instant" })
+    if (pass === 0) reveal(index)
+    const first = destination(index, element)
+    const finish = () => {
+      animation = 0
+      seekTimer = 0
+      // Off-screen turns render once the scroll nears them; another short pass lands on the real one.
+      rendered = renderedPrompts(doc)
+      const landed = elementFor(index)
+      const off = !landed || Math.abs(destination(index, element).top - element.scrollTop) > 2
+      if (off && pass < SEEK_PASSES) return scrollToPrompt(index, pass + 1)
+      busy = false
       target = -1
-      land(prompt)
+      if (landed) land(landed)
+      setActive(landed ? index : currentPrompt())
+    }
+    // "instant" also overrides a smooth scroll-behavior the page may set.
+    if (reducedMotion() || Math.abs(first.top - from) < 2) {
+      element.scrollTo({ top: first.top, behavior: "instant" })
+      // Nothing moved: give ChatGPT a moment to render or load the turns here before looking again.
+      if (first.exact) animation = win.requestAnimationFrame(finish)
+      else seekTimer = win.setTimeout(finish, SEEK_WAIT_MS)
       return
     }
-    const duration = clamp(240 + Math.sqrt(Math.abs(to - from)) * 7, 260, 620)
+    const duration = pass ? 180 : clamp(240 + Math.sqrt(Math.abs(first.top - from)) * 7, 260, 620)
     const begin = win.performance.now()
+    let to = first.top
+    let exact = first.exact
     const step = (now: number) => {
       const t = Math.min(1, (now - begin) / duration)
+      // Follows the prompt once it renders mid-glide, instead of the estimate.
+      if (!exact) {
+        rendered = renderedPrompts(doc)
+        const next = destination(index, element)
+        if (next.exact) ({ top: to, exact } = next)
+      }
       element.scrollTo({ top: from + (to - from) * easeOutCubic(t), behavior: "instant" })
       if (t < 1) {
         animation = win.requestAnimationFrame(step)
         return
       }
-      animation = 0
-      target = -1
-      land(prompt)
+      finish()
     }
     animation = win.requestAnimationFrame(step)
   }
@@ -243,12 +470,19 @@ function start(site: SiteApi) {
     refresh()
     if (!prompts.length) return
     let index: number
-    if (animation && target >= 0) {
+    if (busy && target >= 0) {
       index = target + step
     } else {
       const line = landingLine(viewport(chatScroller()))
-      const tops = prompts.map((prompt) => prompt.getBoundingClientRect().top)
-      index = step > 0 ? tops.findIndex((top) => top > line + 4) : tops.findLastIndex((top) => top < line - 4)
+      const tops = bubbles().map((item) => ({ index: item.index, top: item.element.getBoundingClientRect().top }))
+      const current = currentPrompt()
+      if (step > 0) {
+        index = tops.find((item) => item.top > line + 4)?.index ?? current + 1
+      } else {
+        // With the current prompt's bubble scrolled out of the page, Shift+Up goes back to its start.
+        const above = tops.findLast((item) => item.top < line - 4)
+        index = above ? above.index : tops.some((item) => item.index === current) ? current - 1 : current
+      }
     }
     if (index < 0 || index >= prompts.length) bump(step > 0 ? "down" : "up")
     else scrollToPrompt(index)
@@ -310,14 +544,21 @@ function start(site: SiteApi) {
   site.listen(root, "animationend", () => root.removeAttribute("data-edge"))
 
   // The reader taking over the scroll ends a jump in progress.
-  for (const type of ["wheel", "touchstart"]) site.listen(win, type, stopScrolling, { capture: true, passive: true })
+  const takeOver = () => {
+    moved = true
+    stopScrolling()
+  }
+  for (const type of ["wheel", "touchstart"]) site.listen(win, type, takeOver, { capture: true, passive: true })
+  site.listen(win, "mousedown", () => (moved = true), { capture: true, passive: true })
   site.listen(
     doc,
     "scroll",
     () => {
-      if (animation || scrollFrame) return
+      if (busy || scrollFrame) return
       scrollFrame = win.requestAnimationFrame(() => {
         scrollFrame = 0
+        // ChatGPT scrolls a chat to its end after it renders, so the end can arrive by scroll alone.
+        if (noteTail()) refresh()
         setActive(currentPrompt())
       })
     },

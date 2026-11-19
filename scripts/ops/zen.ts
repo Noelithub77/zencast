@@ -2,7 +2,7 @@
 // Marionette. Sine's engine is copied from the real profile; nothing in that profile is written.
 import { spawn } from "node:child_process"
 import { createWriteStream, statSync } from "node:fs"
-import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
+import { copyFile, cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { createServer, Socket } from "node:net"
 import { tmpdir } from "node:os"
 import { delimiter, join, resolve } from "node:path"
@@ -210,8 +210,18 @@ export interface Zen {
   stop(): Promise<void>
 }
 
-async function makeProfile(sourceProfile: string, dist: string, port: number): Promise<string> {
+/**
+ * Real signed-in sessions for testing against live sites: the cookie store (with its write-ahead log, so
+ * recent sign-ins come along) and the containers that cookies are keyed by. The owner allows copying all
+ * cookies into the throwaway profile, which is deleted afterwards.
+ */
+const SESSION_FILES = ["cookies.sqlite", "cookies.sqlite-wal", "containers.json"]
+
+async function makeProfile(sourceProfile: string, dist: string, port: number, signedIn: boolean): Promise<string> {
   const profile = await mkdtemp(join(tmpdir(), "zencast-e2e-"))
+  if (signedIn) {
+    for (const file of SESSION_FILES) await copyFile(join(sourceProfile, file), join(profile, file)).catch(() => {})
+  }
   const chrome = join(profile, "chrome")
   await mkdir(join(chrome, "sine-mods"), { recursive: true })
   for (const dir of ["JS", "utils"]) await cp(join(sourceProfile, "chrome", dir), join(chrome, dir), { recursive: true })
@@ -246,10 +256,10 @@ async function makeProfile(sourceProfile: string, dist: string, port: number): P
   return profile
 }
 
-export async function launchZen(options: { sourceProfile: string; dist: string; bin?: string; width?: number; height?: number }): Promise<Zen> {
+export async function launchZen(options: { sourceProfile: string; dist: string; bin?: string; width?: number; height?: number; signedIn?: boolean }): Promise<Zen> {
   const bin = zenBinary(options.bin)
   const port = await freePort()
-  const profile = await makeProfile(options.sourceProfile, options.dist, port)
+  const profile = await makeProfile(options.sourceProfile, options.dist, port, options.signedIn ?? false)
   const log = join(profile, "zen.log")
   const out = createWriteStream(log)
   const child = spawn(

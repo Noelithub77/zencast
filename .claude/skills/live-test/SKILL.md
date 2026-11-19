@@ -20,7 +20,7 @@ pnpm --silent ops page --signed-in --timeout 180 <url> --file probe.js --json
 - The script runs after `document.readyState` is `complete`, as the body of an async function. Return a JSON-serialisable value; a thrown error comes back with its stack.
 - It runs as a custom site extension in a system-principal sandbox: `window`, `document` and `site` (the `SiteApi`) are the page's, and `Services`, `Cc` and `Ci` work. Built-in site extensions stay on, so you test them as shipped.
 - Helpers: `sleep(ms)`, `until(fn, ms = 15000)` and `press("shift+up")`, which sends real key events through `nsITextInputProcessor`, as from a keyboard.
-- `--timeout <s>` (default 60) bounds the whole run. Keep probe scripts in the session's scratchpad, not the repo.
+- `--timeout <s>` (default 60) bounds the whole run, for `eval` too. `eval --signed-in` drives the browser window instead, for keys sent the way a real keyboard sends them (`nsITextInputProcessor` on the chrome window) or screenshots (`drawSnapshot`). Keep probe scripts in the session's scratchpad, not the repo.
 - Headless Zen starts fresh each run: page state (scroll, typed text) does not carry over.
 
 ## Write probes that measure
@@ -52,6 +52,8 @@ return "<!doctype html>\n" + copy.outerHTML
 ## ChatGPT notes (2026-11)
 
 - A prompt is `[data-user-message-bubble]` inside `[data-turn-key]`; its text is in `.whitespace-pre-wrap`. A turn's key is the id of its first message, so a prompt's turn key is its message id. The chat scrolls in `.thread-scroll-container`.
-- The page is virtualized: it renders only the turns near the view, loads older ones as you scroll up, and `scrollHeight` changes while it does. A chat opens at its end, with a tall padding under the last turn.
+- The page is virtualized: it renders only the turns near the view, loads older ones as you scroll up, and `scrollHeight` changes while it does. A chat opens at its end, with a tall padding under the last turn. Older turns can load a moment after a scroll stops and shift the chat by thousands of pixels, so check positions after the page is still, not right after a jump.
+- The dark theme sets `color-scheme: dark` on the root, not a `.dark` class; style with `Canvas` and `CanvasText`.
+- Chats can end in long assistant-only turns (scheduled tasks), whose turn keys are assistant message ids.
 - `GET /api/auth/session` gives `accessToken`; `GET /backend-api/conversation/<id>` with `Authorization: Bearer <token>` gives `mapping` and `current_node`. Walk `parent` from `current_node` for the branch shown. The API can hold user messages the page never renders; `src/sites/chatgpt/conversation.ts` reads it.
 - Fetch through the page (`window.fetch`) so its cookies apply, and parse with `JSON.parse(await response.text())` to stay clear of the page's compartment.

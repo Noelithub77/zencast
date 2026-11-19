@@ -27,6 +27,9 @@ const ROW_PX = 30
 const OPEN_MS = 420
 const REVEAL_MS = 1500
 const LANDING_GAP = 16
+const READ_SLACK = 24
+const HOLD_STILL_MS = 900
+const HOLD_MAX_MS = 5000
 const SEEK_PASSES = 60
 const SEEK_WAIT_MS = 120
 const REFETCH_MS = 5000
@@ -243,12 +246,15 @@ function start(site: SiteApi) {
     return placed
   }
 
-  /** The prompt being read: the one whose turn is at the upper part of the chat. */
+  /**
+   * The prompt being read: the last one whose turn starts at the top of the chat. Measured at the
+   * landing line, not lower, since a short prompt just below the landed one must not take over.
+   */
   function currentPrompt(): number {
     const shown = turns()
     if (!shown.length) return prompts.length ? Math.max(0, active) : -1
     const view = viewport(chatScroller())
-    const line = Math.max(landingLine(view) + 4, view.top + view.height * 0.4)
+    const line = landingLine(view) + READ_SLACK
     const above = shown.filter((item) => item.element.getBoundingClientRect().top <= line)
     return above.length ? above[above.length - 1].index : Math.max(0, shown[0].index - 1)
   }
@@ -405,6 +411,32 @@ function start(site: SiteApi) {
     return { top: clamp(top, 0, max), exact: false }
   }
 
+  /**
+   * Keeps a landed prompt under the header while ChatGPT settles: loading older turns just after a
+   * jump can shift the chat by thousands of pixels. It stays a jump in progress, so another key
+   * chains from it, and ends once the chat is still, or when the reader scrolls (stopScrolling).
+   */
+  function hold(index: number, element: Element) {
+    const start = win.performance.now()
+    let still = start
+    const check = (now: number) => {
+      rendered = renderedPrompts(doc)
+      const goal = destination(index, element)
+      if (goal.exact && Math.abs(goal.top - element.scrollTop) > 2) {
+        element.scrollTo({ top: goal.top, behavior: "instant" })
+        still = now
+      }
+      if (goal.exact && now - still < HOLD_STILL_MS && now - start < HOLD_MAX_MS) {
+        animation = win.requestAnimationFrame(check)
+        return
+      }
+      animation = 0
+      busy = false
+      target = -1
+    }
+    animation = win.requestAnimationFrame(check)
+  }
+
   function scrollToPrompt(index: number, pass = 0) {
     moved = true
     const element = chatScroller()
@@ -424,10 +456,15 @@ function start(site: SiteApi) {
       const landed = elementFor(index)
       const off = !landed || Math.abs(destination(index, element).top - element.scrollTop) > 2
       if (off && pass < SEEK_PASSES) return scrollToPrompt(index, pass + 1)
-      busy = false
-      target = -1
-      if (landed) land(landed)
-      setActive(landed ? index : currentPrompt())
+      if (!landed) {
+        busy = false
+        target = -1
+        setActive(currentPrompt())
+        return
+      }
+      land(landed)
+      setActive(index)
+      hold(index, element)
     }
     // "instant" also overrides a smooth scroll-behavior the page may set.
     if (reducedMotion() || Math.abs(first.top - from) < 2) {

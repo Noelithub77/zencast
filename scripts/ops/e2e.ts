@@ -1912,7 +1912,9 @@ const SCENARIOS: Scenario[] = [
           return null
         }
       }
-      // A prompt's top lands 16px under the 52px header: prompt i at 900i - 16.
+      // A prompt's top lands 16px under the 52px header: prompt i at 900i - 16, and prompt 5 right after
+      // prompt 4's short turn at 3756. Just after the first landing, 1000px of older turns load above,
+      // so every top after it is 1000 lower.
       const settled = (top) => until(() => Math.abs((state()?.top ?? -1) - top) <= 2 && state(), 4000).catch(() => state())
       try {
         // Opened at the end, the API's six prompts show; the one after the end doesn't.
@@ -1920,18 +1922,21 @@ const SCENARIOS: Scenario[] = [
         gBrowser.selectedBrowser.focus()
         await sleep(200)
         arrow("Up")
-        const one = await settled(4484)
+        const one = await settled(4756)
         arrow("Up")
-        const two = await settled(3584)
+        const two = await settled(4584)
         const landed = await until(() => state()?.landed, 2000).catch(() => false)
+        // Prompt 5 starts just below the landed prompt 4; Up still moves on to prompt 3.
+        arrow("Up")
+        const three = await settled(3684)
         arrow("Down")
-        const back = await settled(4484)
-        // Four quick presses chain to prompt 1, which isn't rendered when the glide starts.
-        for (let i = 0; i < 4; i++) {
+        const back = await settled(4584)
+        // Three quick presses chain to prompt 1, which isn't rendered when the glide starts.
+        for (let i = 0; i < 3; i++) {
           arrow("Up")
           await sleep(30)
         }
-        const far = await settled(884)
+        const far = await settled(1884)
         const farLanded = await until(() => state()?.landed, 2000).catch(() => false)
         arrow("Left")
         const opened = await until(() => state()?.open && state(), 2000).catch(() => state())
@@ -1940,8 +1945,8 @@ const SCENARIOS: Scenario[] = [
         Services.prefs.setStringPref("zencast.config", JSON.stringify({ version: 1, sites: { off: ["chatgpt.prompts"], custom: [] } }))
         const removed = await until(() => state()?.rows === -1, 3000).catch(() => false)
         return {
-          ok: ready?.rows === 6 && ready.rendered < 6 && ready.active === 5 && one?.active === 5 && two?.active === 4 && landed && Math.abs(back?.top - 4484) <= 2 && back.active === 5 && Math.abs(far?.top - 884) <= 2 && far?.active === 1 && far.rows === 6 && farLanded && opened?.open && ready.label.endsWith("…") && closed && removed,
-          detail: "rows " + ready?.rows + " with " + ready?.rendered + " rendered, active " + ready?.active + " (" + ready?.label + ") | tops " + [one?.top, two?.top, back?.top, far?.top].join(" → ") + " active " + [one?.active, two?.active, back?.active, far?.active].join(",") + (farLanded ? " | landed far" : " | far not landed")
+          ok: ready?.rows === 6 && ready.rendered < 6 && ready.active === 5 && one?.active === 5 && two?.active === 4 && landed && Math.abs(three?.top - 3684) <= 2 && three.active === 3 && Math.abs(back?.top - 4584) <= 2 && back.active === 4 && Math.abs(far?.top - 1884) <= 2 && far?.active === 1 && far.rows === 6 && farLanded && opened?.open && ready.label.endsWith("…") && closed && removed,
+          detail: "rows " + ready?.rows + " with " + ready?.rendered + " rendered, active " + ready?.active + " (" + ready?.label + ") | tops " + [one?.top, two?.top, three?.top, back?.top, far?.top].join(" → ") + " active " + [one?.active, two?.active, three?.active, back?.active, far?.active].join(",") + (farLanded ? " | landed far" : " | far not landed")
             + (landed ? " | landed" : " | no landing") + " | list " + (opened?.open ? "opened" : "stayed shut") + (closed ? ", closed" : ", stuck open") + (removed ? " | removed when off" : " | still shown when off"),
         }
       } finally {
@@ -2013,25 +2018,35 @@ const SCENARIOS: Scenario[] = [
 ]
 
 // A ChatGPT-shaped chat for the prompt navigator: an inner scroller under a sticky header, six
-// prompts 900px apart. Like ChatGPT, it opens at the end and renders only the turns near the screen,
+// prompts 900px apart except prompt 4, whose short turn puts prompt 5 just below it, and ChatGPT's
+// padding under the last turn. Like ChatGPT, it loads older turns above just after a jump lands,
+// without scroll anchoring, which moves the landed prompt down unless the navigator holds it. Like ChatGPT, it opens at the end and renders only the turns near the screen,
 // a frame after a scroll; the full chat comes from the API routes below, with one more prompt after
 // the end that the page never shows, as ChatGPT's API sometimes has. The page reports the navigator's
 // state in its title for the scenario to read.
 const CHAT_PROMPTS = Array.from({ length: 6 }, (_, i) => ({ id: `t${i}`, text: `Prompt ${i} about quokkas, wombats and numbats living together` }))
 const CHAT_FIXTURE = `<!doctype html><html class="light"><title>chat</title>
-<style>body { margin: 0 } #scroller { position: fixed; inset: 0; overflow-y: auto } #page-header { position: sticky; top: 0; height: 52px; background: #fff } .turn { height: 900px }</style>
-<div id="scroller"><div id="page-header"></div>${CHAT_PROMPTS.map(() => `<div class="turn"></div>`).join("")}</div>
+<style>body { margin: 0 } #scroller { position: fixed; inset: 0; overflow-y: auto; overflow-anchor: none } #older { height: 1000px } #page-header { position: sticky; top: 0; height: 52px; background: #fff } .turn { height: 900px } .turn.short { height: 120px } #scroller::after { content: ""; display: block; height: 600px }</style>
+<div id="scroller"><div id="page-header"></div>${CHAT_PROMPTS.map((_, i) => `<div class="turn${i === 4 ? " short" : ""}"></div>`).join("")}</div>
 <script>
   const prompts = ${JSON.stringify(CHAT_PROMPTS)}
   const turns = [...document.querySelectorAll(".turn")]
   const renderNear = () => turns.forEach((turn, i) => {
-    const near = turn.offsetTop < scroller.scrollTop + scroller.clientHeight + 200 && turn.offsetTop + 900 > scroller.scrollTop - 200
+    const near = turn.offsetTop < scroller.scrollTop + scroller.clientHeight + 200 && turn.offsetTop + turn.offsetHeight > scroller.scrollTop - 200
     if (near && !turn.firstChild) turn.innerHTML = '<div data-turn-key="' + prompts[i].id + '"><div data-user-message-bubble="true"><div class="whitespace-pre-wrap">' + prompts[i].text + '</div></div><p>Answer</p></div>'
     if (!near && turn.firstChild) turn.replaceChildren()
   })
   scroller.scrollTop = scroller.scrollHeight
   renderNear()
   scroller.addEventListener("scroll", () => requestAnimationFrame(renderNear))
+  const loadOlder = setInterval(() => {
+    if (!document.querySelector(".zc-pn-landed")) return
+    clearInterval(loadOlder)
+    setTimeout(() => {
+      document.querySelector("#page-header").after(Object.assign(document.createElement("div"), { id: "older" }))
+      renderNear()
+    }, 300)
+  }, 20)
   setInterval(() => {
     const rail = document.querySelector(".zc-pn")
     const rows = rail ? [...rail.querySelectorAll(".zc-pn-item")] : []

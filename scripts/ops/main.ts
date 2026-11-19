@@ -43,7 +43,7 @@ Options
   --opens <n>        bench: palette opens to measure (default 40)
   --file <path>      eval, page: read the JS from a file instead of the argument
   --out <path>       look: where to write the screenshots (default docs/media/looks); page: write the result to this file (a string as is)
-  --timeout <s>      page: seconds to wait for the page script (default 60)
+  --timeout <s>      eval, page: seconds the script may run (default 60)
   --keep             e2e, bench, eval, media, look: keep the temporary profile for inspection
   --signed-in        page, eval and the other headless commands: copy your cookies and containers into the
                      temporary profile, to test live sites signed in
@@ -304,11 +304,21 @@ async function bench() {
   )
 }
 
+/** eval and page: how long the script may run. */
+function scriptTimeoutMs(): number {
+  const seconds = Number(values.timeout)
+  if (!Number.isFinite(seconds) || seconds < 10) throw new Error("--timeout must be at least 10 seconds")
+  return seconds * 1000
+}
+
+const scriptEnvironment = () => `headless Zen, temporary profile${values["signed-in"] ? ", your cookies" : ""}`
+
 async function evaluate() {
   const code = values.file ? readFileSync(resolve(values.file), "utf8") : positionals[1]
   if (!code) throw new Error("eval needs JS as an argument or --file <path>")
-  const value = await withZen((zen) => zen.run(code))
-  finish({ ok: true, command: "eval", environment: "headless Zen, temporary profile", value }, JSON.stringify(value, null, 2) ?? "undefined")
+  const timeoutMs = scriptTimeoutMs()
+  const value = await withZen((zen) => zen.run(code, timeoutMs))
+  finish({ ok: true, command: "eval", environment: scriptEnvironment(), value }, JSON.stringify(value, null, 2) ?? "undefined")
 }
 
 async function media() {
@@ -370,10 +380,9 @@ async function page() {
   const url = positionals[1]
   if (!url || !/^https?:\/\//.test(url)) throw new Error("page needs an http(s) URL")
   const code = values.file ? readFileSync(resolve(values.file), "utf8") : (positionals[2] ?? "return document.title")
-  const seconds = Number(values.timeout)
-  if (!Number.isFinite(seconds) || seconds < 10) throw new Error("--timeout must be at least 10 seconds")
-  const value = await withZen((zen) => runInPage(zen, { url, code, timeoutMs: seconds * 1000 }))
-  const environment = `headless Zen, temporary profile${values["signed-in"] ? ", your cookies" : ""}`
+  const timeoutMs = scriptTimeoutMs()
+  const value = await withZen((zen) => runInPage(zen, { url, code, timeoutMs }))
+  const environment = scriptEnvironment()
   if (values.out) {
     const file = resolve(values.out)
     await mkdir(dirname(file), { recursive: true })

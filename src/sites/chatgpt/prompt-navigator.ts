@@ -37,7 +37,8 @@ const HOLD_MAX_MS = 5000
 const SEEK_PASSES = 60
 const SEEK_WAIT_MS = 120
 const REFETCH_MS = 5000
-const CACHE_PREFIX = "zencast.prompts."
+// v2: lists saved before 2026-11-19 could hold the previous chat's prompts.
+const CACHE_PREFIX = "zencast.prompts.v2."
 
 const isElement = (target: EventTarget | null): target is Element => !!target && "closest" in target
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value))
@@ -115,6 +116,8 @@ function start(site: SiteApi) {
   let fetched: Conversation | null = null
   let hidden = new Set<string>()
   let fetchedAt = 0
+  // The last chat's prompts, ignored while its turns are still in the page after a switch.
+  let stale = new Set<string>()
   let preloaded: string | null = null
   let tail: string | null = null
   // Whether the reader has scrolled, jumped or clicked since the chat opened.
@@ -350,12 +353,27 @@ function start(site: SiteApi) {
       })
   }
 
+  /**
+   * The prompts in the page that belong to this chat. ChatGPT changes the address before it swaps
+   * the turns, so for a moment the page still shows the chat just left.
+   */
+  function readRendered(): Rendered[] {
+    const all = renderedPrompts(doc)
+    if (!stale.size) return all
+    if (!all.some((prompt) => stale.has(prompt.id))) {
+      stale = new Set()
+      return all
+    }
+    return all.filter((prompt) => !stale.has(prompt.id))
+  }
+
   function refresh() {
     // ChatGPT re-renders the whole document when hydration fails (Dark Reader's edits cause it),
     // which drops nodes it doesn't own.
     if (!root.isConnected) doc.documentElement.append(root)
     const id = conversationId(win.location.pathname)
-    rendered = renderedPrompts(doc)
+    if (id !== chat) stale = new Set(prompts.map((prompt) => prompt.id))
+    rendered = readRendered()
     if (id !== chat) {
       chat = id
       fetched = null
@@ -455,7 +473,7 @@ function start(site: SiteApi) {
     const start = landedAt
     let still = win.performance.now()
     const check = (now: number) => {
-      rendered = renderedPrompts(doc)
+      rendered = readRendered()
       const goal = destination(index, element)
       // ChatGPT re-rendering the turn drops the bubble for a moment, and the chat can shift meanwhile.
       if (!goal.exact && now - start < HOLD_MAX_MS) return scrollToPrompt(index, 1)
@@ -501,7 +519,7 @@ function start(site: SiteApi) {
       animation = 0
       seekTimer = 0
       // Off-screen turns render once the scroll nears them; another short pass lands on the real one.
-      rendered = renderedPrompts(doc)
+      rendered = readRendered()
       const landed = elementFor(index)
       const off = !landed || Math.abs(destination(index, element).top - element.scrollTop) > 2
       if (off && pass < SEEK_PASSES) return scrollToPrompt(index, pass + 1)
@@ -531,7 +549,7 @@ function start(site: SiteApi) {
       const t = Math.min(1, (now - begin) / duration)
       // Follows the estimate as turns render and get measured mid-glide, and the prompt once it renders.
       if (!exact) {
-        rendered = renderedPrompts(doc)
+        rendered = readRendered()
         ;({ top: to, exact } = destination(index, element))
       }
       element.scrollTo({ top: from + (to - from) * easeOutCubic(t), behavior: "instant" })

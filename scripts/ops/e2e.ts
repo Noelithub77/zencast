@@ -41,6 +41,8 @@ const PLACES = String.raw`const { PlacesUtils } = ChromeUtils.importESModule("re
 const LOCAL_PORT = "__LOCAL_PORT__"
 // The fixture chat's id, in the path the prompt navigator reads it from.
 const CHAT_ID = "00000000-0000-4000-8000-000000000001"
+// A second chat whose API answers 429, as ChatGPT does when rate-limited.
+const OTHER_CHAT_ID = "00000000-0000-4000-8000-000000000002"
 
 const SCENARIOS: Scenario[] = [
   {
@@ -1943,12 +1945,27 @@ const SCENARIOS: Scenario[] = [
         const opened = await until(() => state()?.open && state(), 2000).catch(() => state())
         arrow("Right")
         const closed = await until(() => state() && !state().open, 2000).catch(() => false)
+        // Switching chats keeps none of the last chat's prompts, though the page still shows them for
+        // a moment and the new chat's API fails.
+        const other = newTab("http://chatgpt.com:${LOCAL_PORT}/c/${CHAT_ID}?switch")
+        const otherState = () => {
+          try {
+            return JSON.parse(other.linkedBrowser.contentTitle)
+          } catch {
+            return null
+          }
+        }
+        const switched = await until(() => otherState()?.rows === 1 && otherState(), 6000).catch(() => otherState())
+        await sleep(600)
+        const after = otherState()
+        gBrowser.removeTab(other)
+        const clean = switched?.rows === 1 && after?.rows === 1 && after.label === "Another chat"
         Services.prefs.setStringPref("zencast.config", JSON.stringify({ version: 1, sites: { off: ["chatgpt.prompts"], custom: [] } }))
         const removed = await until(() => state()?.rows === -1, 3000).catch(() => false)
         return {
-          ok: ready?.rows === 6 && ready.rendered < 6 && ready.active === 5 && one?.active === 5 && two?.active === 4 && landed && Math.abs(three?.top - 3684) <= 2 && three.active === 3 && Math.abs(back?.top - 4584) <= 2 && back.active === 4 && Math.abs(far?.top - 1884) <= 2 && far?.active === 1 && far.rows === 6 && farLanded && opened?.open && ready.label.endsWith("…") && closed && removed,
+          ok: ready?.rows === 6 && ready.rendered < 6 && ready.active === 5 && one?.active === 5 && two?.active === 4 && landed && Math.abs(three?.top - 3684) <= 2 && three.active === 3 && Math.abs(back?.top - 4584) <= 2 && back.active === 4 && Math.abs(far?.top - 1884) <= 2 && far?.active === 1 && far.rows === 6 && farLanded && opened?.open && ready.label.endsWith("…") && closed && clean && removed,
           detail: "rows " + ready?.rows + " with " + ready?.rendered + " rendered, active " + ready?.active + " (" + ready?.label + ") | tops " + [one?.top, two?.top, three?.top, back?.top, far?.top].join(" → ") + " active " + [one?.active, two?.active, three?.active, back?.active, far?.active].join(",") + (farLanded ? " | landed far" : " | far not landed")
-            + (landed ? " | landed" : " | no landing") + " | list " + (opened?.open ? "opened" : "stayed shut") + (closed ? ", closed" : ", stuck open") + (removed ? " | removed when off" : " | still shown when off"),
+            + (landed ? " | landed" : " | no landing") + " | list " + (opened?.open ? "opened" : "stayed shut") + (closed ? ", closed" : ", stuck open") + " | after a switch rows " + switched?.rows + "→" + after?.rows + " (" + after?.label + ")" + (removed ? " | removed when off" : " | still shown when off"),
         }
       } finally {
         gBrowser.removeTab(tab)
@@ -2032,7 +2049,8 @@ const CHAT_FIXTURE = `<!doctype html><html class="light"><title>chat</title>
 <script>
   const prompts = ${JSON.stringify(CHAT_PROMPTS)}
   const turns = [...document.querySelectorAll(".turn")]
-  const renderNear = () => turns.forEach((turn, i) => {
+  let switched = false
+  const renderNear = () => !switched && turns.forEach((turn, i) => {
     const near = turn.offsetTop < scroller.scrollTop + scroller.clientHeight + 200 && turn.offsetTop + turn.offsetHeight > scroller.scrollTop - 200
     if (near && !turn.firstChild) turn.innerHTML = '<div data-turn-key="' + prompts[i].id + '"><div data-user-message-bubble="true"><div class="whitespace-pre-wrap">' + prompts[i].text + '</div></div><p>Answer</p></div>'
     if (!near && turn.firstChild) turn.replaceChildren()
@@ -2049,6 +2067,20 @@ const CHAT_FIXTURE = `<!doctype html><html class="light"><title>chat</title>
     for (const node of [...document.documentElement.children]) if (node !== document.head && node !== document.body) node.remove()
     dropped = true
   }, 20)
+  // ?switch: like ChatGPT, move to another chat's address first and swap the turns a moment later.
+  if (location.search === "?switch") {
+    const go = setInterval(() => {
+      if (document.querySelectorAll(".zc-pn-item").length < 6) return
+      clearInterval(go)
+      history.pushState(null, "", "/c/${OTHER_CHAT_ID}")
+      document.body.append(document.createElement("div"))
+      setTimeout(() => {
+        switched = true
+        turns.forEach((turn) => turn.replaceChildren())
+        turns[0].innerHTML = '<div data-turn-key="other-1"><div data-user-message-bubble="true"><div class="whitespace-pre-wrap">Another chat</div></div></div>'
+      }, 400)
+    }, 20)
+  }
   const loadOlder = setInterval(() => {
     if (!document.querySelector(".zc-pn-landed")) return
     clearInterval(loadOlder)
@@ -2095,7 +2127,8 @@ export async function runScenarios(zen: Zen): Promise<ScenarioResult[]> {
       if (request.headers.authorization !== "Bearer fixture-token") return response.writeHead(401).end()
       return json(chatConversation())
     }
-    response.writeHead(200, { "content-type": "text/html" }).end(request.url === `/c/${CHAT_ID}` ? CHAT_FIXTURE : "<title>Kiwi dev server</title>")
+    if (request.url === `/backend-api/conversation/${OTHER_CHAT_ID}`) return response.writeHead(429).end()
+    response.writeHead(200, { "content-type": "text/html" }).end(request.url?.split("?")[0] === `/c/${CHAT_ID}` ? CHAT_FIXTURE : "<title>Kiwi dev server</title>")
   })
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve))
   const address = server.address()

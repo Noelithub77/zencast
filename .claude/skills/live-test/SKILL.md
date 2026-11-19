@@ -55,5 +55,8 @@ return "<!doctype html>\n" + copy.outerHTML
 - The page is virtualized: it renders only the turns near the view, loads older ones as you scroll up, and `scrollHeight` changes while it does. A chat opens at its end, with a tall padding under the last turn. Older turns can load a moment after a scroll stops and shift the chat by thousands of pixels, so check positions after the page is still, not right after a jump.
 - The dark theme sets `color-scheme: dark` on the root, not a `.dark` class; style with `Canvas` and `CanvasText`.
 - Chats can end in long assistant-only turns (scheduled tasks), whose turn keys are assistant message ids.
+- With Dark Reader on, hydration fails and ChatGPT re-renders the whole document about 3 s after load, dropping nodes it doesn't own from `<html>`.
 - `GET /api/auth/session` gives `accessToken`; `GET /backend-api/conversation/<id>` with `Authorization: Bearer <token>` gives `mapping` and `current_node`. Walk `parent` from `current_node` for the branch shown. The API can hold user messages the page never renders; `src/sites/chatgpt/conversation.ts` reads it.
 - Fetch through the page (`window.fetch`) so its cookies apply, and parse with `JSON.parse(await response.text())` to stay clear of the page's compartment.
+
+The temporary profile has none of the owner's browser extensions. When a bug only shows in their Zen, load them in an `eval --signed-in` script with `AddonManager.installTemporaryAddon(new FileUtils.File(path))` from copies of the `.xpi` files in their profile's `extensions/` folder, and bisect. Extensions start with default settings, and a VPN extension can stop pages loading.

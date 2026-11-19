@@ -333,6 +333,9 @@ function start(site: SiteApi) {
   }
 
   function refresh() {
+    // ChatGPT re-renders the whole document when hydration fails (Dark Reader's edits cause it),
+    // which drops nodes it doesn't own.
+    if (!root.isConnected) doc.documentElement.append(root)
     const id = conversationId(win.location.pathname)
     rendered = renderedPrompts(doc)
     if (id !== chat) {
@@ -604,6 +607,8 @@ function start(site: SiteApi) {
 
   refresh()
   site.observe(doc.body ?? doc.documentElement, refresh)
+  // The rail sits on <html>, outside the body the page re-renders.
+  site.observe(doc.documentElement, refresh, { childList: true })
 }
 
 export const extension: SiteExtension = {

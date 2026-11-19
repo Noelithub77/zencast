@@ -1917,8 +1917,9 @@ const SCENARIOS: Scenario[] = [
       // so every top after it is 1000 lower.
       const settled = (top) => until(() => Math.abs((state()?.top ?? -1) - top) <= 2 && state(), 4000).catch(() => state())
       try {
-        // Opened at the end, the API's six prompts show; the one after the end doesn't.
-        const ready = await until(() => state()?.rows === 6 && state(), 10000).catch(() => state())
+        // Opened at the end, the API's six prompts show; the one after the end doesn't. The rail comes
+        // back after the page drops it.
+        const ready = await until(() => state()?.dropped && state().rows === 6 && state(), 10000).catch(() => state())
         gBrowser.selectedBrowser.focus()
         await sleep(200)
         arrow("Up")
@@ -2039,6 +2040,15 @@ const CHAT_FIXTURE = `<!doctype html><html class="light"><title>chat</title>
   scroller.scrollTop = scroller.scrollHeight
   renderNear()
   scroller.addEventListener("scroll", () => requestAnimationFrame(renderNear))
+  // Like ChatGPT re-rendering the document after a failed hydration (Dark Reader causes one), drop
+  // what it doesn't own from <html> once the rail is up.
+  let dropped = false
+  const drop = setInterval(() => {
+    if (document.querySelectorAll(".zc-pn-item").length < 6) return
+    clearInterval(drop)
+    for (const node of [...document.documentElement.children]) if (node !== document.head && node !== document.body) node.remove()
+    dropped = true
+  }, 20)
   const loadOlder = setInterval(() => {
     if (!document.querySelector(".zc-pn-landed")) return
     clearInterval(loadOlder)
@@ -2052,6 +2062,7 @@ const CHAT_FIXTURE = `<!doctype html><html class="light"><title>chat</title>
     const rows = rail ? [...rail.querySelectorAll(".zc-pn-item")] : []
     document.title = JSON.stringify({
       top: Math.round(scroller.scrollTop),
+      dropped,
       rendered: document.querySelectorAll("[data-turn-key]").length,
       rows: rail ? rows.length : -1,
       open: !!rail && rail.hasAttribute("data-open"),

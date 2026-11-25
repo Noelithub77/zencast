@@ -9,11 +9,18 @@ export interface SiteRun extends SiteApi {
 
 const isKeyboardEvent = (event: Event): event is KeyboardEvent => "key" in event && "shiftKey" in event
 
-/**
- * `keyTarget` is the tab's chrome event handler: listening there in the capture phase sees keys
- * before any listener the page registered.
- */
-export function createSiteApi(win: Window & typeof globalThis, keyTarget: EventTarget): SiteRun {
+/** What the actor lends a running extension. */
+export interface SiteHost {
+  /**
+   * The tab's chrome event handler: listening there in the capture phase sees keys before any
+   * listener the page registered.
+   */
+  keyTarget: EventTarget
+  /** Shows a toast in the page's browser window. */
+  notify(text: string): void
+}
+
+export function createSiteApi(win: Window & typeof globalThis, { keyTarget, notify }: SiteHost): SiteRun {
   const cleanups = new Set<() => void>()
   let stopped = false
 
@@ -89,6 +96,12 @@ export function createSiteApi(win: Window & typeof globalThis, keyTarget: EventT
         doc.documentElement.append(script)
         script.remove()
       })
+    },
+    copy(text) {
+      Cc["@mozilla.org/widget/clipboardhelper;1"].getService(Ci.nsIClipboardHelper).copyString(text)
+    },
+    notify(text) {
+      if (!stopped) notify(text)
     },
     observe(target, callback, options = { childList: true, subtree: true }) {
       let frame = 0

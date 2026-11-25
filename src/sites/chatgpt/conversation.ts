@@ -19,8 +19,8 @@ const CHAT_PATH = /\/c\/([0-9a-f-]{36})/
 export const conversationId = (path: string): string | null => CHAT_PATH.exec(path)?.[1] ?? null
 
 type Json = Record<string, unknown>
-const isJson = (value: unknown): value is Json => typeof value === "object" && value !== null && !Array.isArray(value)
-const field = (value: unknown, key: string): unknown => (isJson(value) ? value[key] : undefined)
+export const isJson = (value: unknown): value is Json => typeof value === "object" && value !== null && !Array.isArray(value)
+export const field = (value: unknown, key: string): unknown => (isJson(value) ? value[key] : undefined)
 
 /** Fetches through the page so the request carries its cookies, and parses here, outside the page's compartment. */
 async function getJson(win: Window, url: string, headers?: Record<string, string>): Promise<unknown> {
@@ -29,8 +29,8 @@ async function getJson(win: Window, url: string, headers?: Record<string, string
   return JSON.parse(await response.text())
 }
 
-/** The branch from the root to `current_node`, its prompts and which prompt each message answers. */
-export function parseConversation(conversation: unknown): Conversation | null {
+/** The messages from the root to `current_node`, oldest first. */
+export function branchOf(conversation: unknown): unknown[] | null {
   const mapping = field(conversation, "mapping")
   let node = field(conversation, "current_node")
   if (!isJson(mapping) || typeof node !== "string") return null
@@ -40,14 +40,22 @@ export function parseConversation(conversation: unknown): Conversation | null {
     branch.push(field(entry, "message"))
     node = field(entry, "parent")
   }
+  return branch.reverse()
+}
+
+export const isHidden = (message: unknown) => field(field(message, "metadata"), "is_visually_hidden_from_conversation") === true
+
+/** The branch's prompts and which prompt each message answers. */
+function parseConversation(conversation: unknown): Conversation | null {
+  const branch = branchOf(conversation)
+  if (!branch) return null
   const prompts: Prompt[] = []
   const owners = new Map<string, string>()
   let owner: string | null = null
-  for (const message of branch.reverse()) {
+  for (const message of branch) {
     const id = field(message, "id")
     if (typeof id !== "string") continue
-    const hidden = field(field(message, "metadata"), "is_visually_hidden_from_conversation") === true
-    if (field(field(message, "author"), "role") === "user" && !hidden) {
+    if (field(field(message, "author"), "role") === "user" && !isHidden(message)) {
       const parts = field(field(message, "content"), "parts")
       const text = Array.isArray(parts) ? parts.filter((part): part is string => typeof part === "string").join(" ") : ""
       prompts.push({ id, text: text.replace(/\s+/g, " ").trim() })
@@ -58,8 +66,13 @@ export function parseConversation(conversation: unknown): Conversation | null {
   return { prompts, owners }
 }
 
-export async function fetchConversation(win: Window, id: string): Promise<Conversation | null> {
+/** The chat as ChatGPT's API returns it; null when signed out. */
+export async function fetchRaw(win: Window, id: string): Promise<unknown> {
   const token = field(await getJson(win, "/api/auth/session"), "accessToken")
   if (typeof token !== "string") return null
-  return parseConversation(await getJson(win, `/backend-api/conversation/${id}`, { authorization: `Bearer ${token}` }))
+  return getJson(win, `/backend-api/conversation/${id}`, { authorization: `Bearer ${token}` })
+}
+
+export async function fetchConversation(win: Window, id: string): Promise<Conversation | null> {
+  return parseConversation(await fetchRaw(win, id))
 }

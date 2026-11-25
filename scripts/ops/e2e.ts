@@ -43,6 +43,8 @@ const LOCAL_PORT = "__LOCAL_PORT__"
 const CHAT_ID = "00000000-0000-4000-8000-000000000001"
 // A second chat whose API answers 429, as ChatGPT does when rate-limited.
 const OTHER_CHAT_ID = "00000000-0000-4000-8000-000000000002"
+// A chat with the kinds of messages ChatGPT stores around its prompts and answers, for copying.
+const COPY_CHAT_ID = "00000000-0000-4000-8000-000000000003"
 
 const SCENARIOS: Scenario[] = [
   {
@@ -1974,6 +1976,54 @@ const SCENARIOS: Scenario[] = [
       }`,
   },
   {
+    name: "ctrl+alt+c on ChatGPT copies every prompt and answer as Markdown, without thinking and tools, and leaves the clipboard alone when ChatGPT refuses",
+    body: String.raw`${READY}
+      const PREFS = { "network.dns.localDomains": "chatgpt.com", "network.stricttransportsecurity.preloadlist": false, "dom.security.https_first": false, "dom.security.https_first_schemeless": false }
+      for (const [name, value] of Object.entries(PREFS)) typeof value === "string" ? Services.prefs.setStringPref(name, value) : Services.prefs.setBoolPref(name, value)
+      const chord = () => {
+        const tip = Cc["@mozilla.org/text-input-processor;1"].createInstance(Ci.nsITextInputProcessor)
+        tip.beginInputTransactionForTests(window)
+        const keys = [["Control", "ControlLeft", 17], ["Alt", "AltLeft", 18], ["c", "KeyC", 67]].map(([key, code, keyCode]) => new KeyboardEvent("", { key, code, keyCode }))
+        for (const key of keys) tip.keydown(key)
+        for (const key of keys.reverse()) tip.keyup(key)
+      }
+      const clip = () => navigator.clipboard.readText().catch((e) => "unreadable: " + e)
+      const opened = []
+      const open = async (id) => {
+        const tab = newTab("http://chatgpt.com:${LOCAL_PORT}/c/" + id)
+        opened.push(tab)
+        await until(() => tab.linkedBrowser.contentTitle === "Kiwi dev server", 8000)
+        gBrowser.selectedBrowser.focus()
+        await sleep(300)
+      }
+      try {
+        await open("${COPY_CHAT_ID}")
+        chord()
+        const done = await until(() => toastText().includes("Copied chat") && toastText(), 5000).catch(() => toastText())
+        const text = await clip()
+        await open("${OTHER_CHAT_ID}")
+        chord()
+        const refused = await until(() => toastText().includes("limiting") && toastText(), 5000).catch(() => toastText())
+        const kept = (await clip()) === text
+        const expected = ${JSON.stringify(
+          [
+            "# Numbats",
+            "## You\n\n[Image: numbat.jpg]\n\nWhat is this?\n\nLine two",
+            "## ChatGPT\n\nA numbat ([Zoo](https://zoo.example/numbat)), also seen in Perth.",
+            "## You\n\nThanks",
+            "## ChatGPT\n\nAny time.",
+          ].join("\n\n---\n\n") + "\n",
+        )}
+        return {
+          ok: text === expected && done.includes("2 prompts") && refused.includes("limiting") && kept,
+          detail: "toast: " + done + " | " + (text === expected ? "exact copy" : JSON.stringify(text)) + " | refused: " + refused + (kept ? ", clipboard kept" : ", clipboard changed"),
+        }
+      } finally {
+        for (const tab of opened) gBrowser.removeTab(tab)
+        for (const name of Object.keys(PREFS)) Services.prefs.clearUserPref(name)
+      }`,
+  },
+  {
     name: "mod overlap finds mods on Zencast's keys and turns one off through Sine",
     body: String.raw`${READY}
       const utils = ChromeUtils.importESModule("chrome://userscripts/content/core/utils.sys.mjs").default
@@ -2119,6 +2169,48 @@ function chatConversation() {
   return { mapping, current_node: "unshown-answer" }
 }
 
+/** A chat as ChatGPT stores one: hidden, thinking, search and interim messages between the prompts and answers. */
+function copyConversation() {
+  const cite = "\ue200cite\ue202turn0search0\ue201"
+  const answer = { channel: "final", recipient: "all" }
+  const messages = [
+    { author: "system", text: ["Hidden system text"], metadata: { is_visually_hidden_from_conversation: true } },
+    {
+      author: "user",
+      type: "multimodal_text",
+      parts: [{ content_type: "image_asset_pointer", asset_pointer: "sediment://file_numbat" }, "What is this?\n\nLine two"],
+      metadata: { attachments: [{ id: "file_numbat", name: "numbat.jpg", mime_type: "image/jpeg" }] },
+    },
+    { author: "assistant", text: ["Let me look."], channel: "commentary", recipient: "all" },
+    { author: "assistant", text: ["search numbat"], channel: null, recipient: "web.run" },
+    { author: "tool", text: ["Search results"], recipient: "all" },
+    { author: "assistant", type: "thoughts", recipient: "all" },
+    {
+      author: "assistant",
+      ...answer,
+      text: [`A numbat ${cite}, also seen in \ue200entity\ue202["city","Perth","capital"]\ue201.`],
+      metadata: {
+        content_references: [
+          { type: "grouped_webpages", matched_text: cite, alt: "([Zoo](https://zoo.example/numbat))" },
+          { type: "sources_footnote", matched_text: " " },
+        ],
+      },
+    },
+    { author: "user", text: ["Thanks"] },
+    { author: "assistant", ...answer, text: ["Any time."] },
+  ]
+  const mapping = Object.fromEntries(
+    messages.map(({ author, text, parts, type, metadata, ...rest }, i) => [
+      `m${i}`,
+      {
+        parent: i ? `m${i - 1}` : null,
+        message: { id: `m${i}`, author: { role: author }, content: { content_type: type ?? "text", parts: parts ?? text }, metadata: metadata ?? {}, ...rest },
+      },
+    ]),
+  )
+  return { title: "Numbats", mapping, current_node: `m${messages.length - 1}` }
+}
+
 export async function runScenarios(zen: Zen): Promise<ScenarioResult[]> {
   const server = createServer((request, response) => {
     const json = (body: unknown) => response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(body))
@@ -2127,6 +2219,7 @@ export async function runScenarios(zen: Zen): Promise<ScenarioResult[]> {
       if (request.headers.authorization !== "Bearer fixture-token") return response.writeHead(401).end()
       return json(chatConversation())
     }
+    if (request.url === `/backend-api/conversation/${COPY_CHAT_ID}`) return json(copyConversation())
     if (request.url === `/backend-api/conversation/${OTHER_CHAT_ID}`) return response.writeHead(429).end()
     response.writeHead(200, { "content-type": "text/html" }).end(request.url?.split("?")[0] === `/c/${CHAT_ID}` ? CHAT_FIXTURE : "<title>Kiwi dev server</title>")
   })

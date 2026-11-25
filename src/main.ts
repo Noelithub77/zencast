@@ -8,7 +8,7 @@ import { watchSessions } from "@/browser/sessions"
 import { watchSiteContainers } from "@/browser/site-containers"
 import { watchSiteExtensions } from "@/browser/site-extensions"
 import { addSineSettingsButton } from "@/browser/sine-card"
-import { registerToasts } from "@/browser/toast"
+import { notify, registerToasts } from "@/browser/toast"
 import { pageSeesKeyFirst } from "@/browser/zen-shortcuts"
 import { openSettings } from "@/commands/catalog"
 import { offerGoogleContainers } from "@/commands/google"
@@ -85,6 +85,7 @@ function start(win: Window): () => void {
     close: () => closePalette(false),
     perf: perfSnapshot,
     setRecording: (on) => (recording = on),
+    notify: (text) => notify(win, text),
   }
   disposers.push(() => delete win.Zencast)
 

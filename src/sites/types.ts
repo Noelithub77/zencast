@@ -29,6 +29,10 @@ export interface SiteApi {
    * "error: …" if it throws. Carries the page's CSP nonce; rejects after `timeoutMs`.
    */
   runInPage(expression: string, timeoutMs?: number): Promise<string>
+  /** Puts text on the clipboard, at any time: no click or key press has to be recent. */
+  copy(text: string): void
+  /** Confirms an action in the browser with Zen's own toast. */
+  notify(text: string): void
   /** Calls back at most once per frame while `target` changes; stops with the extension. */
   observe(target: Node, callback: () => void, options?: MutationObserverInit): () => void
   /** Runs when the extension is turned off or the page goes away. */

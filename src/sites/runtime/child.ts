@@ -2,8 +2,8 @@
 // extensions that match the page and keeps them in step with the state the browser publishes.
 import type { SiteState } from "@/shared/config"
 import { entriesFor, type SiteEntry } from "@/sites/catalog"
-import { createSiteApi, type SiteRun } from "./api"
-import { SITES_STATE_KEY } from "./names"
+import { createSiteApi, type SiteHost, type SiteRun } from "./api"
+import { NOTIFY_MESSAGE, SITES_STATE_KEY } from "./names"
 
 function isSiteState(value: unknown): value is SiteState {
   return typeof value === "object" && value !== null && "off" in value && Array.isArray(value.off) && "custom" in value && Array.isArray(value.custom)
@@ -32,8 +32,8 @@ function runScript(win: Window, run: SiteRun, title: string, source: string) {
   Cu.evalInSandbox(source, sandbox, "latest", `zencast-site:${encodeURIComponent(title)}`, 1)
 }
 
-function start(entry: SiteEntry, win: Window & typeof globalThis, keyTarget: EventTarget): SiteRun {
-  const run = createSiteApi(win, keyTarget)
+function start(entry: SiteEntry, win: Window & typeof globalThis, host: SiteHost): SiteRun {
+  const run = createSiteApi(win, host)
   try {
     if (entry.kind === "builtin") {
       if (entry.extension.css) run.style(entry.extension.css)
@@ -86,9 +86,12 @@ export class ZencastSitesChild extends JSWindowActorChild {
       running.run.stop()
       this.#running.delete(id)
     }
-    const keyTarget = this.docShell.chromeEventHandler ?? win
+    const host: SiteHost = {
+      keyTarget: this.docShell.chromeEventHandler ?? win,
+      notify: (text) => this.sendAsyncMessage(NOTIFY_MESSAGE, text),
+    }
     for (const [id, entry] of wanted) {
-      if (!this.#running.has(id)) this.#running.set(id, { signature: signature(entry), run: start(entry, win, keyTarget) })
+      if (!this.#running.has(id)) this.#running.set(id, { signature: signature(entry), run: start(entry, win, host) })
     }
   }
 }

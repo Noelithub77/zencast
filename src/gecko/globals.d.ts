@@ -416,6 +416,7 @@ declare global {
     nsIHttpChannel: object
     nsIUploadChannel2: object
     nsIStringInputStream: object
+    nsIClipboardHelper: object
   }
 
   interface StringInputStream {
@@ -446,6 +447,7 @@ declare global {
   }
 
   interface GeckoComponentsClasses {
+    "@mozilla.org/widget/clipboardhelper;1": { getService(iface: GeckoComponentsInterfaces["nsIClipboardHelper"]): { copyString(text: string): void } }
     "@mozilla.org/network/dashboard;1": { getService(iface: GeckoComponentsInterfaces["nsIDashboard"]): NetDashboard }
     "@mozilla.org/io/string-input-stream;1": {
       createInstance(iface: GeckoComponentsInterfaces["nsIStringInputStream"]): StringInputStream
@@ -658,6 +660,8 @@ declare global {
     perf(reset?: boolean): Record<"open" | "search" | "web", number[]>
     /** Pauses keybindings while the settings page records a shortcut. */
     setRecording(on: boolean): void
+    /** Shows a site extension's toast in this window. */
+    notify(text: string): void
   }
 
   interface Event {

@@ -8,8 +8,8 @@ const isRecord = (value: unknown): value is Record<string, unknown> => typeof va
 /** The page's own view of a node, past the Xray wrapper that hides its React fields. */
 const pageView = (node: Element): unknown => Reflect.get(node, "wrappedJSObject")
 
-/** The transcript's list API (`getEntryGeometry`, `scrollToKey`), kept in a hook of the component that renders the turns. */
-function listApi(doc: Document): Record<string, unknown> | null {
+/** The component that renders the turns: its `entries` prop lists every loaded one. */
+function transcript(doc: Document): Record<string, unknown> | null {
   const turn = doc.querySelector(`[${TURN}]`)
   const page = turn && pageView(turn)
   if (!isRecord(page)) return null
@@ -17,10 +17,24 @@ function listApi(doc: Document): Record<string, unknown> | null {
   let fiber: unknown = fiberKey ? page[fiberKey] : null
   while (isRecord(fiber)) {
     const props = fiber.memoizedProps
-    if (isRecord(props) && "historyLoadingContent" in props) break
+    if (isRecord(props) && "historyLoadingContent" in props) return fiber
     fiber = fiber.return
   }
-  if (!isRecord(fiber)) return null
+  return null
+}
+
+/** The chat's last turn in the page, by key; null when it can't be read. */
+export function lastTurn(doc: Document): string | null {
+  const props = transcript(doc)?.memoizedProps
+  const entries = isRecord(props) ? props.entries : null
+  const last: unknown = Array.isArray(entries) ? entries[entries.length - 1] : null
+  return isRecord(last) && typeof last.turnKey === "string" ? last.turnKey : null
+}
+
+/** The transcript's list API (`getEntryGeometry`, `scrollToKey`), kept in one of its hooks. */
+function listApi(doc: Document): Record<string, unknown> | null {
+  const fiber = transcript(doc)
+  if (!fiber) return null
   for (let hook = fiber.memoizedState; isRecord(hook); hook = hook.next) {
     const value = hook.memoizedState
     if (isRecord(value) && typeof value.getEntryGeometry === "function") return value

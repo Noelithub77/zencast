@@ -266,6 +266,7 @@ declare global {
   }
 
   interface GeckoServices {
+    clipboard: { readonly kGlobalClipboard: number; setData(data: Transferable, owner: null, clipboard: number): void }
     prefs: PrefBranch
     perms: {
       testPermissionFromPrincipal(principal: nsIPrincipal, type: string): number
@@ -374,6 +375,7 @@ declare global {
     readonly document: Document | null
     readonly docShell: { readonly chromeEventHandler: EventTarget | null }
     sendAsyncMessage(name: string, data?: unknown): void
+    sendQuery(name: string, data?: unknown): Promise<unknown>
   }
 
   interface GeckoSandbox {
@@ -417,6 +419,8 @@ declare global {
     nsIUploadChannel2: object
     nsIStringInputStream: object
     nsIClipboardHelper: object
+    nsITransferable: object
+    imgITools: object
   }
 
   interface StringInputStream {
@@ -446,7 +450,23 @@ declare global {
     requestDNSInfo(callback: (data: { entries: DnsCacheEntry[] }) => void): void
   }
 
+  /** A decoded image. */
+  interface ImageContainer {
+    readonly width: number
+    readonly height: number
+  }
+
+  interface Transferable {
+    init(context: null): void
+    addDataFlavor(flavor: string): void
+    setTransferData(flavor: string, data: ImageContainer): void
+  }
+
   interface GeckoComponentsClasses {
+    "@mozilla.org/widget/transferable;1": { createInstance(iface: GeckoComponentsInterfaces["nsITransferable"]): Transferable }
+    "@mozilla.org/image/tools;1": {
+      getService(iface: GeckoComponentsInterfaces["imgITools"]): { decodeImageFromArrayBuffer(data: ArrayBuffer, type: string): ImageContainer }
+    }
     "@mozilla.org/widget/clipboardhelper;1": { getService(iface: GeckoComponentsInterfaces["nsIClipboardHelper"]): { copyString(text: string): void } }
     "@mozilla.org/network/dashboard;1": { getService(iface: GeckoComponentsInterfaces["nsIDashboard"]): NetDashboard }
     "@mozilla.org/io/string-input-stream;1": {
@@ -546,6 +566,7 @@ declare global {
   }
 
   interface GeckoModuleMap {
+    "resource://gre/modules/Downloads.sys.mjs": { Downloads: { getPreferredDownloadsDirectory(): Promise<string> } }
     "chrome://sine/content/zencast/history-search.sys.mjs": typeof import("@/browser/history-search/service")
     "resource://gre/modules/Timer.sys.mjs": {
       setTimeout(callback: () => void, delay: number): number
@@ -662,6 +683,8 @@ declare global {
     setRecording(on: boolean): void
     /** Shows a site extension's toast in this window. */
     notify(text: string): void
+    /** Saves a site extension's images into Downloads. */
+    saveImages(folder: string, images: unknown[]): Promise<Array<string | null>>
   }
 
   interface Event {
@@ -679,6 +702,7 @@ declare global {
     readJSON(path: string): Promise<unknown>
     writeJSON(path: string, value: unknown, options?: { tmpPath?: string }): Promise<number>
     exists(path: string): Promise<boolean>
+    write(path: string, data: Uint8Array): Promise<number>
     readUTF8(path: string): Promise<string>
     getChildren(path: string, options?: { ignoreAbsent?: boolean }): Promise<string[]>
     stat(path: string): Promise<{ type: "regular" | "directory" | "other" }>

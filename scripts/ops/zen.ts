@@ -243,6 +243,9 @@ async function makeProfile(sourceProfile: string, dist: string, port: number, si
     "datareporting.policy.dataSubmissionEnabled": false,
     "toolkit.telemetry.reportingpolicy.firstRun": false,
     "browser.tabs.warnOnClose": false,
+    // Saved files stay out of the real Downloads folder.
+    "browser.download.folderList": 2,
+    "browser.download.dir": join(profile, "downloads"),
     "app.update.disabledForTesting": true,
     // Chrome console messages (including mod errors) go to zen.log.
     "devtools.console.stdout.chrome": true,

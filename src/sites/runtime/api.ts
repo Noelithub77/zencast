@@ -7,6 +7,8 @@ export interface SiteRun extends SiteApi {
   stop(): void
 }
 
+const IMAGE_FLAVOR = "application/x-moz-nativeimage"
+
 const isKeyboardEvent = (event: Event): event is KeyboardEvent => "key" in event && "shiftKey" in event
 
 /** What the actor lends a running extension. */
@@ -18,9 +20,10 @@ export interface SiteHost {
   keyTarget: EventTarget
   /** Shows a toast in the page's browser window. */
   notify(text: string): void
+  saveImages: SiteApi["saveImages"]
 }
 
-export function createSiteApi(win: Window & typeof globalThis, { keyTarget, notify }: SiteHost): SiteRun {
+export function createSiteApi(win: Window & typeof globalThis, { keyTarget, notify, saveImages }: SiteHost): SiteRun {
   const cleanups = new Set<() => void>()
   let stopped = false
 
@@ -100,6 +103,15 @@ export function createSiteApi(win: Window & typeof globalThis, { keyTarget, noti
     copy(text) {
       Cc["@mozilla.org/widget/clipboardhelper;1"].getService(Ci.nsIClipboardHelper).copyString(text)
     },
+    copyImage({ type, data }) {
+      const image = Cc["@mozilla.org/image/tools;1"].getService(Ci.imgITools).decodeImageFromArrayBuffer(data, type)
+      const transferable = Cc["@mozilla.org/widget/transferable;1"].createInstance(Ci.nsITransferable)
+      transferable.init(null)
+      transferable.addDataFlavor(IMAGE_FLAVOR)
+      transferable.setTransferData(IMAGE_FLAVOR, image)
+      Services.clipboard.setData(transferable, null, Services.clipboard.kGlobalClipboard)
+    },
+    saveImages,
     notify(text) {
       if (!stopped) notify(text)
     },

@@ -11,16 +11,19 @@
 // 10 at a time as the reader reaches the top, shifting the chat mid-jump, so each chat's older turns
 // are preloaded when it opens.
 import type { SiteApi, SiteExtension } from "../types"
-import { conversationId, fetchConversation, type Conversation, type Prompt } from "./conversation"
+import { conversationId, fetchConversation, IMAGE_PROMPT, type Conversation, type Prompt } from "./conversation"
 import { turnTops } from "./geometry"
 import { preloadChat } from "./preload"
 import css from "./prompt-navigator.css?raw"
 
 // ChatGPT's markup, kept in one place for when it changes. Prompts are tried newest markup first
-// (2026-11: `data-user-message-bubble`, before it `data-message-author-role`); the first that matches wins.
-const PROMPTS = ["[data-user-message-bubble]", '[data-message-author-role="user"]']
+// (2026-11: the block after a turn's "You said" heading, which holds its images and its bubble, then
+// the bubble alone, before it `data-message-author-role`); the first that matches wins.
+const PROMPTS = ['[data-turn-key] h4[data-conversation-role="user"] + *', "[data-user-message-bubble]", '[data-message-author-role="user"]']
 const PROMPT_TEXT = ".whitespace-pre-wrap"
 const BUBBLE = '[data-user-message-bubble], [class*="user-message-bubble"]'
+// An image-only prompt has no bubble; its image glows instead.
+const IMAGE = "button:has(img), img"
 // A turn's key is the id of its first message; a prompt's turn is keyed by the prompt's own id.
 const TURN = "data-turn-key"
 const PROMPT_ID = [TURN, "data-message-id"]
@@ -69,7 +72,9 @@ function renderedPrompts(doc: Document): Rendered[] {
   return found.map((element, i) => {
     let id = ""
     for (const attribute of PROMPT_ID) id ||= element.closest(`[${attribute}]`)?.getAttribute(attribute) ?? ""
-    const text = tidy(element.querySelector(PROMPT_TEXT)?.textContent ?? element.textContent ?? "")
+    const bubble = element.matches(BUBBLE) ? element : element.querySelector(BUBBLE)
+    const words = tidy((bubble ?? element).querySelector(PROMPT_TEXT)?.textContent ?? bubble?.textContent ?? "")
+    const text = words || (element.querySelector("img") ? IMAGE_PROMPT : "")
     return { id: id || `page-${i}`, text, element }
   })
 }
@@ -409,7 +414,7 @@ function start(site: SiteApi) {
   }
 
   function land(prompt: Element) {
-    const bubble = prompt.matches(BUBBLE) ? prompt : (prompt.querySelector(BUBBLE) ?? prompt)
+    const bubble = prompt.matches(BUBBLE) ? prompt : (prompt.querySelector(BUBBLE) ?? prompt.querySelector(IMAGE) ?? prompt)
     bubble.classList.remove("zc-pn-landed")
     // Restarts the animation when the same prompt is landed on twice.
     bubble.getBoundingClientRect()
@@ -440,7 +445,7 @@ function start(site: SiteApi) {
     const exact = elementFor(index)
     if (exact) return { top: clamp(offset(exact), 0, max), exact: true }
     // ChatGPT's list knows where the prompt's turn sits relative to a rendered one, exactly once it
-    // has rendered before; its bubble sits as far into the turn as a rendered prompt's does.
+    // has rendered before; it sits as far into the turn as a rendered prompt's does.
     const tops = turnTops(doc)
     const at = tops?.(prompts[index]?.id ?? "")
     const anchor = doc.querySelector(`[${TURN}]`)

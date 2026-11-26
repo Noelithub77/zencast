@@ -129,6 +129,7 @@ Zencast is a project, not a product. Describe it as a project everywhere.
   - A rail of ticks on the right lists every user prompt, with a hover preview, like ChatGPT's own; it lights up and animates on Shift+Up/Down too. Everything transitions smoothly.
   - Shift+Left expands the rail into a calm list showing only the start of each prompt; Shift+Left again or Shift+Right collapses it. They toggle only when the chat box is empty or focus is elsewhere, so with text typed they still select text.
   - Every prompt is listed, not only the ones ChatGPT has rendered (it virtualizes long chats). The rail starts from the prompts on screen and a cache for the browser session, and fills from ChatGPT's own conversation API in the background. Prompts the API holds but the page never shows are left out.
+- Copy chat: Ctrl+Alt+C copies the open ChatGPT chat, every prompt and final answer, as Markdown. Its images are saved under `Downloads/Zencast/<chat title>` and linked by path, and each is put on the clipboard before the text, so Windows' clipboard history (Win+V) offers them while a paste gives the text.
 - Live testing (2026-11-19): agents test site extensions against real sites signed in as the owner, in the throwaway headless profile, plus local captures of real pages. The owner allowed copying all their cookies for this. Captures stay out of git, in `fixtures/real/`.
 
 ### Keys (the owner's current personal setup)

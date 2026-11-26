@@ -3,7 +3,7 @@
 import type { SiteState } from "@/shared/config"
 import { entriesFor, type SiteEntry } from "@/sites/catalog"
 import { createSiteApi, type SiteHost, type SiteRun } from "./api"
-import { NOTIFY_MESSAGE, SITES_STATE_KEY } from "./names"
+import { NOTIFY_MESSAGE, SAVE_IMAGES_MESSAGE, SITES_STATE_KEY } from "./names"
 
 function isSiteState(value: unknown): value is SiteState {
   return typeof value === "object" && value !== null && "off" in value && Array.isArray(value.off) && "custom" in value && Array.isArray(value.custom)
@@ -89,6 +89,10 @@ export class ZencastSitesChild extends JSWindowActorChild {
     const host: SiteHost = {
       keyTarget: this.docShell.chromeEventHandler ?? win,
       notify: (text) => this.sendAsyncMessage(NOTIFY_MESSAGE, text),
+      saveImages: async (folder, images) => {
+        const paths = await this.sendQuery(SAVE_IMAGES_MESSAGE, { folder, images })
+        return Array.isArray(paths) ? paths.map((path) => (typeof path === "string" ? path : null)) : images.map(() => null)
+      },
     }
     for (const [id, entry] of wanted) {
       if (!this.#running.has(id)) this.#running.set(id, { signature: signature(entry), run: start(entry, win, host) })

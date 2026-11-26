@@ -45,6 +45,7 @@ const CHAT_ID = "00000000-0000-4000-8000-000000000001"
 const OTHER_CHAT_ID = "00000000-0000-4000-8000-000000000002"
 // A chat with the kinds of messages ChatGPT stores around its prompts and answers, for copying.
 const COPY_CHAT_ID = "00000000-0000-4000-8000-000000000003"
+const NUMBAT_PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64")
 
 const SCENARIOS: Scenario[] = [
   {
@@ -1965,8 +1966,8 @@ const SCENARIOS: Scenario[] = [
         Services.prefs.setStringPref("zencast.config", JSON.stringify({ version: 1, sites: { off: ["chatgpt.prompts"], custom: [] } }))
         const removed = await until(() => state()?.rows === -1, 3000).catch(() => false)
         return {
-          ok: ready?.rows === 6 && ready.rendered < 6 && ready.active === 5 && one?.active === 5 && two?.active === 4 && landed && Math.abs(three?.top - 3684) <= 2 && three.active === 3 && Math.abs(back?.top - 4584) <= 2 && back.active === 4 && Math.abs(far?.top - 1884) <= 2 && far?.active === 1 && far.rows === 6 && farLanded && opened?.open && ready.label.endsWith("…") && closed && clean && removed,
-          detail: "rows " + ready?.rows + " with " + ready?.rendered + " rendered, active " + ready?.active + " (" + ready?.label + ") | tops " + [one?.top, two?.top, three?.top, back?.top, far?.top].join(" → ") + " active " + [one?.active, two?.active, three?.active, back?.active, far?.active].join(",") + (farLanded ? " | landed far" : " | far not landed")
+          ok: ready?.rows === 6 && ready.rendered < 6 && ready.active === 5 && one?.active === 5 && two?.active === 4 && landed && Math.abs(three?.top - 3684) <= 2 && three.active === 3 && Math.abs(back?.top - 4584) <= 2 && back.active === 4 && Math.abs(far?.top - 1884) <= 2 && far?.active === 1 && far.rows === 6 && farLanded && opened?.open && ready.label.endsWith("…") && closed && clean && removed && ready.imageLabel === "Image",
+          detail: "rows " + ready?.rows + " with " + ready?.rendered + " rendered, active " + ready?.active + " (" + ready?.label + "), image prompt " + ready?.imageLabel + " | tops " + [one?.top, two?.top, three?.top, back?.top, far?.top].join(" → ") + " active " + [one?.active, two?.active, three?.active, back?.active, far?.active].join(",") + (farLanded ? " | landed far" : " | far not landed")
             + (landed ? " | landed" : " | no landing") + " | list " + (opened?.open ? "opened" : "stayed shut") + (closed ? ", closed" : ", stuck open") + " | after a switch rows " + switched?.rows + "→" + after?.rows + " (" + after?.label + ")" + (removed ? " | removed when off" : " | still shown when off"),
         }
       } finally {
@@ -1999,8 +2000,12 @@ const SCENARIOS: Scenario[] = [
       try {
         await open("${COPY_CHAT_ID}")
         chord()
+        const pasteable = await until(() => Services.clipboard.hasDataMatchingFlavors(["application/x-moz-nativeimage", "image/png"], Services.clipboard.kGlobalClipboard), 5000).catch(() => false)
         const done = await until(() => toastText().includes("Copied chat") && toastText(), 5000).catch(() => toastText())
         const text = await clip()
+        const path = /\(<(.+)>\)/.exec(text)?.[1] ?? ""
+        const inDownloads = path.startsWith(Services.prefs.getStringPref("browser.download.dir").replaceAll("\\", "/")) && path.endsWith("/Zencast/Numbats/01 numbat.png")
+        const bytes = await IOUtils.read(path.replaceAll("/", Services.appinfo.OS === "WINNT" ? "\\" : "/")).then((data) => data.length).catch((e) => String(e))
         await open("${OTHER_CHAT_ID}")
         chord()
         const refused = await until(() => toastText().includes("limiting") && toastText(), 5000).catch(() => toastText())
@@ -2008,15 +2013,15 @@ const SCENARIOS: Scenario[] = [
         const expected = ${JSON.stringify(
           [
             "# Numbats",
-            "## You\n\n[Image: numbat.jpg]\n\nWhat is this?\n\nLine two",
-            "## ChatGPT\n\nA numbat ([Zoo](https://zoo.example/numbat)), also seen in Perth.",
+            "## You\n\n![numbat.jpg](<IMAGE>)\n\nWhat is this?\n\nLine two",
+            "## ChatGPT\n\nA numbat ([Zoo](https://zoo.example/numbat)), also seen in Perth. Eats termites ([Park](https://park.example/)).\n\nDiet\n\n| food | Share |\n| --- | ---: |\n| Termites | 95% |\n\n```html\n<card>{kept}</card>\n```",
             "## You\n\nThanks",
             "## ChatGPT\n\nAny time.",
           ].join("\n\n---\n\n") + "\n",
         )}
         return {
-          ok: text === expected && done.includes("2 prompts") && refused.includes("limiting") && kept,
-          detail: "toast: " + done + " | " + (text === expected ? "exact copy" : JSON.stringify(text)) + " | refused: " + refused + (kept ? ", clipboard kept" : ", clipboard changed"),
+          ok: text === expected.replace("IMAGE", path) && inDownloads && bytes === ${NUMBAT_PNG.length} && pasteable && done.includes("2 prompts, 1 image") && refused.includes("limiting") && kept,
+          detail: "toast: " + done + " | " + (text === expected.replace("IMAGE", path) ? "exact copy" : JSON.stringify(text)) + " | image " + bytes + " bytes at " + path + (pasteable ? ", on the clipboard first" : ", never on the clipboard") + " | refused: " + refused + (kept ? ", clipboard kept" : ", clipboard changed"),
         }
       } finally {
         for (const tab of opened) gBrowser.removeTab(tab)
@@ -2086,15 +2091,16 @@ const SCENARIOS: Scenario[] = [
 ]
 
 // A ChatGPT-shaped chat for the prompt navigator: an inner scroller under a sticky header, six
-// prompts 900px apart except prompt 4, whose short turn puts prompt 5 just below it, and ChatGPT's
+// prompts (the second with an image above its words, the fourth only an image) 900px apart except prompt 4, whose short turn puts prompt 5 just below it, and ChatGPT's
 // padding under the last turn. Like ChatGPT, it loads older turns above just after a jump lands,
 // without scroll anchoring, which moves the landed prompt down unless the navigator holds it. Like ChatGPT, it opens at the end and renders only the turns near the screen,
 // a frame after a scroll; the full chat comes from the API routes below, with one more prompt after
 // the end that the page never shows, as ChatGPT's API sometimes has. The page reports the navigator's
 // state in its title for the scenario to read.
 const CHAT_PROMPTS = Array.from({ length: 6 }, (_, i) => ({ id: `t${i}`, text: `Prompt ${i} about quokkas, wombats and numbats living together` }))
+const IMAGE_PROMPT_ID = "t3"
 const CHAT_FIXTURE = `<!doctype html><html class="light"><title>chat</title>
-<style>body { margin: 0 } #scroller { position: fixed; inset: 0; overflow-y: auto; overflow-anchor: none } #older { height: 1000px } #page-header { position: sticky; top: 0; height: 52px; background: #fff } .turn { height: 900px } .turn.short { height: 120px } #scroller::after { content: ""; display: block; height: 600px }</style>
+<style>body { margin: 0 } #scroller { position: fixed; inset: 0; overflow-y: auto; overflow-anchor: none } #older { height: 1000px } #page-header { position: sticky; top: 0; height: 52px; background: #fff } .turn { height: 900px } .turn.short { height: 120px } h4 { position: absolute; margin: 0 } .image { display: block; width: 80px; height: 80px } #scroller::after { content: ""; display: block; height: 600px }</style>
 <div id="scroller"><div id="page-header"></div>${CHAT_PROMPTS.map((_, i) => `<div class="turn${i === 4 ? " short" : ""}"></div>`).join("")}</div>
 <script>
   const prompts = ${JSON.stringify(CHAT_PROMPTS)}
@@ -2102,7 +2108,7 @@ const CHAT_FIXTURE = `<!doctype html><html class="light"><title>chat</title>
   let switched = false
   const renderNear = () => !switched && turns.forEach((turn, i) => {
     const near = turn.offsetTop < scroller.scrollTop + scroller.clientHeight + 200 && turn.offsetTop + turn.offsetHeight > scroller.scrollTop - 200
-    if (near && !turn.firstChild) turn.innerHTML = '<div data-turn-key="' + prompts[i].id + '"><div data-user-message-bubble="true"><div class="whitespace-pre-wrap">' + prompts[i].text + '</div></div><p>Answer</p></div>'
+    if (near && !turn.firstChild) turn.innerHTML = '<div data-turn-key="' + prompts[i].id + '"><h4 data-conversation-role="user"></h4><div>' + (i === 1 || i === 3 ? '<button class="image"><img></button>' : "") + (i === 3 ? "" : '<div data-user-message-bubble="true"><div class="whitespace-pre-wrap">' + prompts[i].text + "</div></div>") + '</div><p>Answer</p></div>'
     if (!near && turn.firstChild) turn.replaceChildren()
   })
   scroller.scrollTop = scroller.scrollHeight
@@ -2150,6 +2156,7 @@ const CHAT_FIXTURE = `<!doctype html><html class="light"><title>chat</title>
       open: !!rail && rail.hasAttribute("data-open"),
       active: rows.findIndex((row) => row.hasAttribute("data-active")),
       label: rail?.querySelector(".zc-pn-label")?.textContent ?? "",
+      imageLabel: rows[3]?.querySelector(".zc-pn-label")?.textContent ?? "",
       landed: !!document.querySelector(".zc-pn-landed"),
     })
   }, 50)
@@ -2160,7 +2167,8 @@ function chatConversation() {
   const mapping: Record<string, { message: unknown; parent: string | null }> = { root: { message: { id: "root", author: { role: "system" }, content: { parts: [""] }, metadata: { is_visually_hidden_from_conversation: true } }, parent: null } }
   let parent = "root"
   for (const { id, text } of CHAT_PROMPTS) {
-    mapping[id] = { message: { id, author: { role: "user" }, content: { content_type: "text", parts: [text] }, metadata: {} }, parent }
+    const parts = id === IMAGE_PROMPT_ID ? [{ content_type: "image_asset_pointer", asset_pointer: "sediment://file_quokka" }, ""] : [text]
+    mapping[id] = { message: { id, author: { role: "user" }, content: { content_type: "text", parts }, metadata: {} }, parent }
     mapping[`${id}-answer`] = { message: { id: `${id}-answer`, author: { role: "assistant" }, content: { parts: ["Answer"] }, metadata: {} }, parent: id }
     parent = `${id}-answer`
   }
@@ -2183,12 +2191,19 @@ function copyConversation() {
     },
     { author: "assistant", text: ["Let me look."], channel: "commentary", recipient: "all" },
     { author: "assistant", text: ["search numbat"], channel: null, recipient: "web.run" },
-    { author: "tool", text: ["Search results"], recipient: "all" },
+    {
+      author: "tool",
+      text: ["Search results"],
+      recipient: "all",
+      metadata: {
+        search_result_groups: [{ entries: [{ url: "https://park.example/", title: "Park", ref_id: { turn_index: 1, ref_type: "search", ref_index: 0 } }] }],
+      },
+    },
     { author: "assistant", type: "thoughts", recipient: "all" },
     {
       author: "assistant",
       ...answer,
-      text: [`A numbat ${cite}, also seen in \ue200entity\ue202["city","Perth","capital"]\ue201.`],
+      text: [`A numbat ${cite}, also seen in \ue200entity\ue202["city","Perth","capital"]\ue201. Eats termites <Cite refs={["turn1search0"]}/>.\n\n<card gap={3}>\n  <title size="lg">Diet</title>\n  <icon name="ant"/>\n  <Chart content={{"xKey":"food","series":[{"dataKey":"share","label":"Share","valueSuffix":"%"}],"data":[{"food":"Termites","share":95}]}}/>\n</card>\n\n` + "```html\n<card>{kept}</card>\n```"],
       metadata: {
         content_references: [
           { type: "grouped_webpages", matched_text: cite, alt: "([Zoo](https://zoo.example/numbat))" },
@@ -2220,6 +2235,8 @@ export async function runScenarios(zen: Zen): Promise<ScenarioResult[]> {
       return json(chatConversation())
     }
     if (request.url === `/backend-api/conversation/${COPY_CHAT_ID}`) return json(copyConversation())
+    if (request.url?.startsWith("/backend-api/files/download/file_numbat?")) return json({ download_url: `http://${request.headers.host}/numbat.png` })
+    if (request.url === "/numbat.png") return response.writeHead(200, { "content-type": "image/png" }).end(NUMBAT_PNG)
     if (request.url === `/backend-api/conversation/${OTHER_CHAT_ID}`) return response.writeHead(429).end()
     response.writeHead(200, { "content-type": "text/html" }).end(request.url?.split("?")[0] === `/c/${CHAT_ID}` ? CHAT_FIXTURE : "<title>Kiwi dev server</title>")
   })

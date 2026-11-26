@@ -29,6 +29,11 @@ async function getJson(win: Window, url: string, headers?: Record<string, string
   return JSON.parse(await response.text())
 }
 
+async function signedIn(win: Window): Promise<Record<string, string> | null> {
+  const token = field(await getJson(win, "/api/auth/session"), "accessToken")
+  return typeof token === "string" ? { authorization: `Bearer ${token}` } : null
+}
+
 /** The messages from the root to `current_node`, oldest first. */
 export function branchOf(conversation: unknown): unknown[] | null {
   const mapping = field(conversation, "mapping")
@@ -45,6 +50,19 @@ export function branchOf(conversation: unknown): unknown[] | null {
 
 export const isHidden = (message: unknown) => field(field(message, "metadata"), "is_visually_hidden_from_conversation") === true
 
+/** The file ids of the images a message shows, from pointers such as "sediment://file_…". */
+export function imageIds(message: unknown): string[] {
+  const parts = field(field(message, "content"), "parts")
+  return (Array.isArray(parts) ? parts : []).flatMap((part) => {
+    const pointer = field(part, "asset_pointer")
+    const id = typeof pointer === "string" ? /:\/\/([\w-]+)/.exec(pointer)?.[1] : undefined
+    return id ? [id] : []
+  })
+}
+
+/** What an image-only prompt is listed as, since it has no words. */
+export const IMAGE_PROMPT = "Image"
+
 /** The branch's prompts and which prompt each message answers. */
 function parseConversation(conversation: unknown): Conversation | null {
   const branch = branchOf(conversation)
@@ -58,7 +76,7 @@ function parseConversation(conversation: unknown): Conversation | null {
     if (field(field(message, "author"), "role") === "user" && !isHidden(message)) {
       const parts = field(field(message, "content"), "parts")
       const text = Array.isArray(parts) ? parts.filter((part): part is string => typeof part === "string").join(" ") : ""
-      prompts.push({ id, text: text.replace(/\s+/g, " ").trim() })
+      prompts.push({ id, text: text.replace(/\s+/g, " ").trim() || (imageIds(message).length ? IMAGE_PROMPT : "") })
       owner = id
     }
     if (owner) owners.set(id, owner)
@@ -68,9 +86,20 @@ function parseConversation(conversation: unknown): Conversation | null {
 
 /** The chat as ChatGPT's API returns it; null when signed out. */
 export async function fetchRaw(win: Window, id: string): Promise<unknown> {
-  const token = field(await getJson(win, "/api/auth/session"), "accessToken")
-  if (typeof token !== "string") return null
-  return getJson(win, `/backend-api/conversation/${id}`, { authorization: `Bearer ${token}` })
+  const headers = await signedIn(win)
+  return headers && getJson(win, `/backend-api/conversation/${id}`, headers)
+}
+
+/** One of a chat's images, by its file id; null when ChatGPT no longer has it. */
+export async function fetchFile(win: Window, id: string, chat: string): Promise<{ type: string; data: ArrayBuffer } | null> {
+  const headers = await signedIn(win)
+  if (!headers) return null
+  const url = field(await getJson(win, `/backend-api/files/download/${encodeURIComponent(id)}?conversation_id=${chat}&inline=false`, headers), "download_url")
+  if (typeof url !== "string") return null
+  const response = await win.fetch(url, { credentials: "include" })
+  if (!response.ok) return null
+  const type = (response.headers.get("content-type") ?? "").split(";")[0]
+  return { type, data: await response.arrayBuffer() }
 }
 
 export async function fetchConversation(win: Window, id: string): Promise<Conversation | null> {

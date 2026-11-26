@@ -31,12 +31,23 @@ export interface SiteApi {
   runInPage(expression: string, timeoutMs?: number): Promise<string>
   /** Puts text on the clipboard, at any time: no click or key press has to be recent. */
   copy(text: string): void
+  /** Puts an image on the clipboard, replacing what's there; Windows' clipboard history keeps the last one. */
+  copyImage(image: SavedImage): void
+  /** Saves images under `Downloads/Zencast/<folder>`; resolves with their paths in order, null for one that wasn't saved. */
+  saveImages(folder: string, images: SavedImage[]): Promise<Array<string | null>>
   /** Confirms an action in the browser with Zen's own toast. */
   notify(text: string): void
   /** Calls back at most once per frame while `target` changes; stops with the extension. */
   observe(target: Node, callback: () => void, options?: MutationObserverInit): () => void
   /** Runs when the extension is turned off or the page goes away. */
   onCleanup(cleanup: () => void): void
+}
+
+export interface SavedImage {
+  name: string
+  /** Its media type, such as "image/png". */
+  type: string
+  data: ArrayBuffer
 }
 
 export interface SiteKey {

@@ -7,6 +7,7 @@ import { watchNewTabButtons } from "@/browser/new-tab-buttons"
 import { watchSessions } from "@/browser/sessions"
 import { watchSiteContainers } from "@/browser/site-containers"
 import { watchSiteExtensions } from "@/browser/site-extensions"
+import { saveSiteImages } from "@/browser/site-files"
 import { addSineSettingsButton } from "@/browser/sine-card"
 import { notify, registerToasts } from "@/browser/toast"
 import { pageSeesKeyFirst } from "@/browser/zen-shortcuts"
@@ -86,6 +87,7 @@ function start(win: Window): () => void {
     perf: perfSnapshot,
     setRecording: (on) => (recording = on),
     notify: (text) => notify(win, text),
+    saveImages: saveSiteImages,
   }
   disposers.push(() => delete win.Zencast)
 

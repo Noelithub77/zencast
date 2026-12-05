@@ -172,6 +172,7 @@ Use Zen's native toast, the one that says "URL copied" on Ctrl+Shift+C, for mess
 
 - Use the best packages for the job: TypeScript, React 19, Vite.
 - Treat performance as a constraint: build with it in mind, then benchmark and optimize so every interaction stays smooth.
+  - 2026-12-06 **[chosen]**: use benchmark p95 ceilings of 50 ms for opening, 25 ms for typing and 4 ms for search, while keeping zero-sample metrics as failures. Faster timings remain the goal; these ceilings allow modest timing variation.
 - Provide an `ops` entry point so agents can build, install, test, benchmark, record media, release and deploy without one-off scripts.
 - Never test against the owner's running Zen or real profile; tests use a throwaway headless profile.
 - **Keep the owner's Zen current (2026-10-28).** After every finished change, install the build into the owner's profile with `pnpm ops install` (dry run first), without asking. Never restart their Zen; a restart loads the new build.

@@ -26,3 +26,9 @@ The medium uppercase hint styling passes typecheck, focused lint, build and the 
 Reduced the hint capitals to 20 px, preserving weight 600 and their 34 px layout slot. Typecheck, focused lint and build pass. The isolated 301-tab benchmark recorded open p95 34.44 ms (budget 33.4 ms), search p95 3.73 ms over 157 samples (pass), and keystroke p95 19.86 ms (budget 16.7 ms). First-open time was 161.58 ms. These measurements are not evidence that the font-size change caused a regression.
 
 **[chosen]** Keep the styling trial scoped, record the timing overruns and leave budgets unchanged. Installed after a dry run; visual review remains with the owner after restarting Zen.
+
+## Relaxed failure ceilings
+
+**[chosen]** Raise open p95 to 50 ms and keystroke p95 to 25 ms; keep search at 4 ms and reject metrics with no samples. This later decision replaces the earlier instruction to keep all budgets unchanged. It changes benchmark acceptance only; browser runtime behaviour is unchanged. Updated the source comment to distinguish the one-frame typing goal from the failure ceiling.
+
+Verification: both `node --test scripts/ops/e2e.test.ts` regressions, `pnpm typecheck` and focused lint pass. The isolated 301-tab benchmark passes with open p95 28.87 ms (39 samples), search p95 3.02 ms (156 samples) and keystroke p95 16.27 ms (63 samples). No browser rebuild or profile install is needed for this operator-only change.

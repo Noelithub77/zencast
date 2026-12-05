@@ -2088,7 +2088,7 @@ export interface BenchResult {
 
 const QUERIES = ["settings", "pin tab", "github", "contaner", "dark mode", "move to space", "folder", "page 1"]
 
-export async function runBench(zen: Zen, options: { tabs: number; opens: number }): Promise<BenchResult> {
+export async function runBench(zen: Pick<Zen, "run">, options: { tabs: number; opens: number }): Promise<BenchResult> {
   const raw = await zen.run(
     String.raw`${READY}
       const principal = Services.scriptSecurityManager.getSystemPrincipal()
@@ -2097,7 +2097,7 @@ export async function runBench(zen: Zen, options: { tabs: number; opens: number 
       await sleep(500)
 
       // Opens: key press to the first painted frame, measured by the mod itself.
-      const openStart = Zencast.perf().open.length
+      Zencast.perf(true)
       for (let i = 0; i < ${options.opens}; i++) {
         press("ctrl+k", document.documentElement)
         await until(paletteOpen)
@@ -2106,12 +2106,12 @@ export async function runBench(zen: Zen, options: { tabs: number; opens: number 
         await until(() => !paletteOpen())
         await sleep(30)
       }
-      const opens = Zencast.perf().open.slice(openStart)
+      const opens = Zencast.perf().open
 
       // Typing: each prefix of each query, as a keystroke would produce it.
       press("ctrl+k", document.documentElement)
       await until(paletteOpen)
-      const searchStart = Zencast.perf().search.length
+      Zencast.perf(true)
       const keystrokes = []
       const list = shadow().querySelector("[cmdk-list]")
       for (const query of ${JSON.stringify(QUERIES)}) {
@@ -2128,7 +2128,7 @@ export async function runBench(zen: Zen, options: { tabs: number; opens: number 
         typeQuery("")
         await frame()
       }
-      const searches = Zencast.perf().search.slice(searchStart)
+      const searches = Zencast.perf().search
       Zencast.close()
       return { tabs: gBrowser.tabs.length, opens, searches, keystrokes }`,
     180000,
@@ -2141,9 +2141,9 @@ export async function runBench(zen: Zen, options: { tabs: number; opens: number 
   const opens = numbers("opens")
   const measured = { open: stats(opens.slice(1)), search: stats(numbers("searches")), keystroke: stats(numbers("keystrokes")) }
   const metrics = {
-    open: { ...measured.open, budget: BUDGETS.open, ok: measured.open.p95 <= BUDGETS.open },
-    search: { ...measured.search, budget: BUDGETS.search, ok: measured.search.p95 <= BUDGETS.search },
-    keystroke: { ...measured.keystroke, budget: BUDGETS.keystroke, ok: measured.keystroke.p95 <= BUDGETS.keystroke },
+    open: { ...measured.open, budget: BUDGETS.open, ok: measured.open.samples > 0 && measured.open.p95 <= BUDGETS.open },
+    search: { ...measured.search, budget: BUDGETS.search, ok: measured.search.samples > 0 && measured.search.p95 <= BUDGETS.search },
+    keystroke: { ...measured.keystroke, budget: BUDGETS.keystroke, ok: measured.keystroke.samples > 0 && measured.keystroke.p95 <= BUDGETS.keystroke },
   }
   const tabs = "tabs" in raw && typeof raw.tabs === "number" ? raw.tabs : 0
   return { tabs, metrics, firstOpen: Math.round((opens[0] ?? 0) * 100) / 100 }

@@ -20,7 +20,9 @@ export function timed<T>(metric: Metric, work: () => T): T {
   return result
 }
 
-export function perfSnapshot(): Record<Metric, number[]> {
+/** Reset before a benchmark phase so older samples cannot fill its rolling buffers. */
+export function perfSnapshot(reset = false): Record<Metric, number[]> {
+  if (reset) for (const list of Object.values(samples)) list.length = 0
   return { open: [...samples.open], search: [...samples.search], web: [...samples.web] }
 }
 

@@ -585,7 +585,7 @@ declare global {
   interface ZencastApi {
     open(): void
     close(): void
-    perf(): Record<"open" | "search" | "web", number[]>
+    perf(reset?: boolean): Record<"open" | "search" | "web", number[]>
     /** Pauses keybindings while the settings page records a shortcut. */
     setRecording(on: boolean): void
   }

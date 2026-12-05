@@ -20,3 +20,9 @@ The search timing buffer holds at most 200 samples. Repeated opens fill it befor
 The medium uppercase hint styling passes typecheck, focused lint, build and the focused Ctrl/Alt modifier scenario. A later 301-tab benchmark collected 155 search samples, with search p95 3.89 ms (pass), open p95 45.5 ms (budget 33.4 ms), and keystroke p95 17.48 ms (budget 16.7 ms). The focused modifier check ran concurrently, so this run does not isolate the styling's effect.
 
 **[chosen]** Accept and record these small absolute overruns for this UI change; do not expand into performance optimization or raise the budgets. The owner chose to finish without another benchmark run.
+
+## Smaller-capitals trial
+
+Reduced the hint capitals to 20 px, preserving weight 600 and their 34 px layout slot. Typecheck, focused lint and build pass. The isolated 301-tab benchmark recorded open p95 34.44 ms (budget 33.4 ms), search p95 3.73 ms over 157 samples (pass), and keystroke p95 19.86 ms (budget 16.7 ms). First-open time was 161.58 ms. These measurements are not evidence that the font-size change caused a regression.
+
+**[chosen]** Keep the styling trial scoped, record the timing overruns and leave budgets unchanged. Installed after a dry run; visual review remains with the owner after restarting Zen.

@@ -14,3 +14,9 @@ The search timing buffer holds at most 200 samples. Repeated opens fill it befor
 - Repaired `pnpm ops bench --json`, 301 tabs: 158 search samples, p95 4.22 ms against 4 ms; command correctly exits 1. Open p95 23.37 ms and keystroke p95 16.47 ms pass their existing budgets. **[chosen]** Record this overrun and finish the sampling repair; search optimization stays out of scope and budgets are unchanged.
 - `pnpm ops e2e --json`: all 59 interaction scenarios pass, including first-open typing.
 - Installed the rebuilt mod into the default profile after a dry run. The running browser was not restarted.
+
+## Medium uppercase hint follow-up
+
+The medium uppercase hint styling passes typecheck, focused lint, build and the focused Ctrl/Alt modifier scenario. A later 301-tab benchmark collected 155 search samples, with search p95 3.89 ms (pass), open p95 45.5 ms (budget 33.4 ms), and keystroke p95 17.48 ms (budget 16.7 ms). The focused modifier check ran concurrently, so this run does not isolate the styling's effect.
+
+**[chosen]** Accept and record these small absolute overruns for this UI change; do not expand into performance optimization or raise the budgets. The owner chose to finish without another benchmark run.

@@ -101,10 +101,10 @@ const Row = memo(function Row({ item, heading, hint, onRun }: RowProps) {
           {hint && (
             <kbd
               data-hint=""
-              className="flex h-7 min-w-7 items-center justify-center rounded-lg px-1.5 text-[15px] leading-none font-semibold animate-in fade-in-0 zoom-in-90 duration-150"
-              style={{ color: hintTone(hint.color), backgroundColor: `color-mix(in srgb, ${hint.color} 14%, transparent)` }}
+              className="flex size-[34px] shrink-0 items-center justify-center text-[26px] leading-none font-semibold animate-in fade-in-0 zoom-in-90 duration-150"
+              style={{ color: hintTone(hint.color) }}
             >
-              {hint.letter}
+              {hint.letter.toUpperCase()}
             </kbd>
           )}
           <span className="shrink-0 truncate">

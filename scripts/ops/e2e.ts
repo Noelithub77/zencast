@@ -871,13 +871,13 @@ const SCENARIOS: Scenario[] = [
       }`,
   },
   {
-    name: "holding ctrl or alt labels visible rows with lowercase letters and lists the keys, even while the key repeats",
+    name: "holding ctrl or alt assigns distinct usable letters and lists the keys, even while the key repeats",
     body: String.raw`${READY}
       press("ctrl+k", document.documentElement)
       await until(paletteOpen)
       const init = { key: "Control", code: "ControlLeft", ctrlKey: true, bubbles: true, composed: true }
       document.documentElement.dispatchEvent(new KeyboardEvent("keydown", init))
-      const hints = () => [...shadow().querySelectorAll("[cmdk-item] [data-hint]")].map((kbd) => kbd.textContent)
+      const hints = () => [...shadow().querySelectorAll("[cmdk-item] [data-hint]")].map((kbd) => kbd.textContent.toLowerCase())
       const shown = await until(() => hints().length && hints(), 2000)
       // Each row marks its letter inside the title, in the badge's colour.
       const marked = [...shadow().querySelectorAll("[cmdk-item]")].filter((item) => item.querySelector("[data-hint]"))
@@ -909,7 +909,7 @@ const SCENARIOS: Scenario[] = [
       const unique = new Set(shown).size === shown.length && !shown.some((l) => "acjvxzkqw".includes(l))
       const listed = legend.includes("Close") && legend.includes("Open in container") && altLegend.includes("Open in space")
       return {
-        ok: shown.length > 3 && unique && marked && colors > 3 && listed && altShown.length > 3 && shown.every((l) => l === l.toLowerCase()),
+        ok: shown.length > 3 && unique && marked && colors > 3 && listed && altShown.length > 3,
         detail: shown.join(" ") + "; " + colors + " colours" + (marked ? "; marked in titles" : "; titles not marked") + "; legend: " + legend + "; alt: " + altShown.join(" ") + "; cleared on release",
       }`,
   },

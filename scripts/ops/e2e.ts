@@ -42,6 +42,36 @@ const LOCAL_PORT = "__LOCAL_PORT__"
 
 const SCENARIOS: Scenario[] = [
   {
+    name: "first Ctrl+T in a new window accepts typing without a click",
+    body: String.raw`${READY}
+      const fresh = OpenBrowserWindow()
+      try {
+        // Catch startup before the idle-mounted React tree is ready.
+        await until(() => fresh.Zencast, 20000)
+        const tip = Cc["@mozilla.org/text-input-processor;1"].createInstance(Ci.nsITextInputProcessor)
+        tip.beginInputTransactionForTests(fresh)
+        const key = (name, code) => {
+          tip.keydown(new fresh.KeyboardEvent("", { key: name, code }))
+          tip.keyup(new fresh.KeyboardEvent("", { key: name, code }))
+        }
+        tip.keydown(new fresh.KeyboardEvent("", { key: "Control", code: "ControlLeft" }))
+        key("t", "KeyT")
+        tip.keyup(new fresh.KeyboardEvent("", { key: "Control", code: "ControlLeft" }))
+        const root = () => fresh.document.getElementById("zencast-host")?.shadowRoot
+        await until(() => root()?.querySelector("[cmdk-input]"))
+        // Allow the window's startup focus and the first stylesheet load to finish.
+        await sleep(300)
+        key("x", "KeyX")
+        key("q", "KeyQ")
+        await sleep(100)
+        const input = root().querySelector("[cmdk-input]")
+        const typed = input.value.slice(0, input.selectionStart)
+        return { ok: root().activeElement === input && typed === "xq", detail: "first-open input received " + JSON.stringify(typed) }
+      } finally {
+        fresh.close()
+      }`,
+  },
+  {
     name: "mod loads and mounts",
     body: String.raw`${READY}
       return { ok: true, detail: "window.Zencast and #zencast-host present" }`,

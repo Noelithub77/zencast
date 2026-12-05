@@ -776,7 +776,7 @@ export function Palette() {
   // Zen moves focus on its own, such as to the address bar after a tab closes. The palette is modal,
   // so focus goes back to where it was inside the palette (its input or the actions panel), and
   // typing always lands there.
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!open || !context) return
     const win = context.win
     const doc = win.document
@@ -800,9 +800,19 @@ export function Palette() {
         if (getState().open && doc.hasFocus() && !host?.shadowRoot?.activeElement) refocus()
       })
     }
+    // On a cold mount Gecko can drop the initial focus while the shadow stylesheet loads,
+    // without a focus event. Retry once it can lay out the input, keeping any focus inside.
+    const ensureFocus = () => {
+      if (getState().open && doc.hasFocus() && !host?.shadowRoot?.activeElement) refocus()
+    }
+    const sheet = host?.shadowRoot?.querySelector("link")
+    sheet?.addEventListener("load", ensureFocus)
+    const frame = win.requestAnimationFrame(ensureFocus)
     doc.addEventListener("focusin", onFocus, true)
     doc.addEventListener("focusout", onBlur, true)
     return () => {
+      win.cancelAnimationFrame(frame)
+      sheet?.removeEventListener("load", ensureFocus)
       doc.removeEventListener("focusin", onFocus, true)
       doc.removeEventListener("focusout", onBlur, true)
     }

@@ -73,7 +73,7 @@ function firstScreen(fresh: Entry[], stale: Entry[]): Entry[] {
 interface RowProps {
   item: PaletteItem
   heading: string | undefined
-  /** Letter shown while Ctrl or Alt is held, underlined in the title and at the row's end. */
+  /** Letter shown while Ctrl or Alt is held, before the title and underlined inside it. */
   hint: Hint | undefined
   onRun: (item: PaletteItem, action: ItemAction | undefined) => void
 }
@@ -97,22 +97,8 @@ const Row = memo(function Row({ item, heading, hint, onRun }: RowProps) {
         <span className="flex w-7 shrink-0 justify-center [&>img]:size-5 [&>svg]:size-5">
           <ItemGlyph icon={item.icon} />
         </span>
-        <span className="shrink-0 truncate">
-          {hint ? (
-            <>
-              {item.title.slice(0, hint.index)}
-              <span className="font-semibold underline decoration-2 underline-offset-4" style={{ color: hintTone(hint.color) }}>
-                {item.title[hint.index]}
-              </span>
-              {item.title.slice(hint.index + 1)}
-            </>
-          ) : (
-            item.title
-          )}
-        </span>
-        <span className="min-w-0 truncate text-sm text-faint">{item.subtitle}</span>
-        <span data-slot="command-shortcut" className="ml-auto flex shrink-0 items-center gap-2 pl-3">
-          {hint ? (
+        <span className="flex min-w-0 shrink-0 items-center gap-2">
+          {hint && (
             <kbd
               data-hint=""
               className="flex h-7 min-w-7 items-center justify-center rounded-lg px-1.5 text-[15px] leading-none font-semibold animate-in fade-in-0 zoom-in-90 duration-150"
@@ -120,7 +106,24 @@ const Row = memo(function Row({ item, heading, hint, onRun }: RowProps) {
             >
               {hint.letter}
             </kbd>
-          ) : (
+          )}
+          <span className="shrink-0 truncate">
+            {hint ? (
+              <>
+                {item.title.slice(0, hint.index)}
+                <span className="font-semibold underline decoration-2 underline-offset-4" style={{ color: hintTone(hint.color) }}>
+                  {item.title[hint.index]}
+                </span>
+                {item.title.slice(hint.index + 1)}
+              </>
+            ) : (
+              item.title
+            )}
+          </span>
+        </span>
+        <span className="min-w-0 truncate text-sm text-faint">{item.subtitle}</span>
+        <span data-slot="command-shortcut" className="ml-auto flex shrink-0 items-center gap-2 pl-3">
+          {!hint && (
             <>
               <span className="text-sm empty:hidden" style={{ color: item.accessoryColor ?? "var(--muted-foreground)" }}>
                 {item.accessory}

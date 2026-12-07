@@ -57,7 +57,13 @@ export default defineConfig(({ mode }) =>
         base: "./",
         plugins: [react(), tailwindcss()],
         resolve: { alias },
-        build: { outDir: resolve(OUT_DIR, "settings"), emptyOutDir: true, target: "firefox140" },
+        build: {
+          outDir: resolve(OUT_DIR, "settings"),
+          emptyOutDir: true,
+          target: "firefox140",
+          // All six settings sections share one local bundle; allow modest growth above its current size.
+          chunkSizeWarningLimit: 750,
+        },
       }
     : {
         plugins: [react(), tailwindcss(), documentCss()],

@@ -63,7 +63,7 @@ Zencast is a project, not a product. Describe it as a project everywhere.
 ### Palette
 
 - 2026-12-07 **[chosen]**: collapse repeated page results, including fragment variants, across history and web results; a page already open stays in the tab results. Keep separate query parameters distinct.
-- 2026-12-07 **[chosen]**: Alt+↑/↓ recalls submitted palette searches, including their scope or engine, while plain ↑/↓ keeps navigating results. Down past the newest restores the previous input buffer, or empties it when there was none.
+- 2026-12-07 **[chosen]**: Alt+↑/↓ recalls submitted palette searches in the current browser window only, including their scope or engine, while plain ↑/↓ keeps navigating results. Down past the newest restores the previous input buffer, or empties it when there was none.
 
 - A full Raycast-style palette that can do everything in Zen, on Ctrl+K.
 - Ctrl+T opens the palette by default, replacing Zen's new tab. The owner reversed the earlier "off by default" on 2026-10-29, asking for Zencast to override Zen's Ctrl+T menu. The General setting "Open with Ctrl+T" turns it back to Zen's new tab.
@@ -172,6 +172,8 @@ Use Zen's native toast, the one that says "URL copied" on Ctrl+Shift+C, for mess
 - Nunito everywhere in Zencast, key caps included (2026-10-28). Hint letters show lowercase on a faint tint, semibold and softened (2026-10-29; bare, large and heavy was too bright).
 
 ## Engineering
+
+- 2026-12-07 **[chosen]**: modest settings-bundle growth is acceptable; use a 750 kB warning limit for the settings build instead of splitting it solely to meet Vite's default 500 kB threshold. The measured settings script is about 672 kB minified.
 
 - Use the best packages for the job: TypeScript, React 19, Vite.
 - Treat performance as a constraint: build with it in mind, then benchmark and optimize so every interaction stays smooth.

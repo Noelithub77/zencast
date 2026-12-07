@@ -87,3 +87,83 @@ For inspecting Tailwind's generated CSS, enable `css.devSourcemap` and disable *
 Do not attach that transform map to the final emitted CSS: Vite subsequently rewrites asset URLs and minifies the CSS, so the generated positions can change. Vite's [CSS asset emission](https://github.com/vitejs/vite/blob/v8.3.5/packages/vite/src/node/plugins/css.ts#L873-L889) finalizes and emits the CSS string without an accompanying CSS map in this tested pipeline. Both optimized and unoptimized settings builds still emit no `.css.map`.
 
 Leave normal builds unchanged. This investigation establishes an upstream optimizer boundary and a limited transform-level diagnostic workaround; it does not implement final production CSS source maps or justify changing production optimization.
+
+## Optimizer internals: root causes
+
+The owner requested a deeper trace into the optimizer. Two separate mechanisms explain the observed failures.
+
+### Absolute paths become relative without a usable root
+
+Lightning CSS 1.32.0's [Node transform](https://github.com/parcel-bundler/lightningcss/blob/v1.32.0/napi/src/lib.rs#L781-L788) loads the incoming map using a root of `/`, composes it, and serializes with `to_json(None)`. Its [lockfile](https://github.com/parcel-bundler/lightningcss/blob/v1.32.0/Cargo.lock#L938-L942) identifies `parcel_sourcemap` 2.1.1.
+
+In that map library, [`add_source`](https://github.com/parcel-bundler/source-map/blob/v2.1.1/parcel_sourcemap/src/lib.rs#L199-L212) makes source paths relative to the map's project root. Its [path helper](https://github.com/parcel-bundler/source-map/blob/v2.1.1/parcel_sourcemap/src/utils.rs#L53-L78) turns `/fixture/settings.css` relative to `/` into `fixture/settings.css`. Serialization without a source root leaves the consumer no indication that the path was relative to the filesystem root rather than the map file. Vite's later relative-path resolution then adds the project path again.
+
+The tiny fixture below reproduces this even with entirely ASCII CSS; it is independent of the column defect.
+
+### Generated columns use inconsistent string units
+
+[ECMA-426 defines CSS source-map columns in UTF-16 code units](https://tc39.es/ecma426/#sec-terms-and-definitions). Lightning CSS 1.32.0's [printer](https://github.com/parcel-bundler/lightningcss/blob/v1.32.0/src/printer.rs) increments its generated column by Rust string byte length in `write_str` and `write_str_with_newlines`. `write_char` increments it by one instead. These are not consistently UTF-16 column counts when output includes non-ASCII characters.
+
+In the captured stylesheet, two Unicode minus signs (`−`) occur on the minified line before the final `body` rule. Each occupies three UTF-8 bytes but one UTF-16 code unit. The printer's mapping for the next rule is therefore four columns to the right of its actual position. The query at the selector falls back to the preceding font rule.
+
+This is not merely a source-map consumer disagreement: Tailwind's second optimization pass consumes the shifted first-pass map. The [Node transform's composition call](https://github.com/parcel-bundler/lightningcss/blob/v1.32.0/napi/src/lib.rs#L781-L788) then propagates the incorrect source into the next map. Tailwind deliberately [runs Lightning CSS twice](https://github.com/tailwindlabs/tailwindcss/blob/v4.3.3/packages/%40tailwindcss-node/src/optimize.ts#L54-L57), with its second call at line 115.
+
+### Minimal reproduction
+
+Run from the repository root. This uses the existing transitive dependencies through Tailwind's own resolution context and changes no files:
+
+```sh
+node --input-type=module <<'JS'
+import { createRequire } from 'node:module'
+
+const requireTailwind = createRequire(import.meta.resolve('@tailwindcss/vite'))
+const requireNode = createRequire(requireTailwind.resolve('@tailwindcss/node'))
+const { transform } = requireNode('lightningcss')
+const { SourceMapConsumer, SourceMapGenerator } = requireNode('source-map-js')
+
+for (const character of ['-', '−']) {
+  let code = `a::before { content: "${character}"; }\nbody { background: black; }\n`
+  const input = new SourceMapGenerator()
+  for (const [line, source, originalLine] of [
+    [1, '/fixture/fonts.css', 10],
+    [2, '/fixture/settings.css', 20],
+  ]) {
+    input.addMapping({
+      generated: { line, column: 0 },
+      original: { line: originalLine, column: 0 },
+      source,
+    })
+  }
+  let map = input.toString()
+  for (let pass = 1; pass <= 2; pass++) {
+    const output = transform({
+      filename: 'input.css', code: Buffer.from(code),
+      sourceMap: true, inputSourceMap: map, minify: true,
+    })
+    code = output.code.toString()
+    map = output.map.toString()
+    const consumer = new SourceMapConsumer(JSON.parse(map))
+    const body = code.indexOf('body')
+    console.log(character, pass, {
+      selector: consumer.originalPositionFor({ line: 1, column: body }),
+      declaration: consumer.originalPositionFor({ line: 1, column: body + 5 }),
+    })
+  }
+}
+JS
+```
+
+Expected correct result: both locations point to `/fixture/settings.css`, line 20, after either pass.
+
+Observed with Lightning CSS 1.32.0:
+
+- ASCII `-`: both locations point to `fixture/settings.css`, line 20, on both passes. The missing root remains visible.
+- Unicode `−`, first pass: the selector points to `fixture/fonts.css`, line 10; the declaration still points to `fixture/settings.css`, line 20.
+- Unicode `−`, second pass: both locations point to `fixture/fonts.css`, line 10.
+
+Controls that passed:
+
+- Replacing only the two Unicode minus signs with ASCII hyphens in the captured full stylesheet makes the `body` rule map to `settings.css`, line 6, after both passes. This was a diagnostic copy, not an application edit.
+- In the two-rule fixture, converting the emitted map's generated byte columns to UTF-16 columns after each pass restores correct selector and declaration attribution through both passes. This validates the column-unit cause for the fixture; it is not a general production patch, especially because the printer's character and string write paths use different counting methods.
+
+The project has no local fix applied to either dependency. Keep production code and CSS unchanged. For reliable transform-level investigation, use the unoptimized Tailwind map as described above. A proper upstream repair must preserve path-root semantics and count generated columns consistently; fixing only the path strings would not repair the wrong-source composition.

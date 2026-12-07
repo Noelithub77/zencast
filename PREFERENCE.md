@@ -62,6 +62,9 @@ Zencast is a project, not a product. Describe it as a project everywhere.
 
 ### Palette
 
+- 2026-12-07 **[chosen]**: collapse repeated page results, including fragment variants, across history and web results; a page already open stays in the tab results. Keep separate query parameters distinct.
+- 2026-12-07 **[chosen]**: Alt+↑/↓ recalls submitted palette searches, including their scope or engine, while plain ↑/↓ keeps navigating results. Down past the newest restores the previous input buffer, or empties it when there was none.
+
 - A full Raycast-style palette that can do everything in Zen, on Ctrl+K.
 - Ctrl+T opens the palette by default, replacing Zen's new tab. The owner reversed the earlier "off by default" on 2026-10-29, asking for Zencast to override Zen's Ctrl+T menu. The General setting "Open with Ctrl+T" turns it back to Zen's new tab.
 - **Web and history (2026-11-03).** The root search lists the best matching pages from Zen's live history (Places, most visited and recent first) in one "Web and history" section, history first, each marked with its relative day; the web results follow, and "Search settings for …" sits below both. A page open in a tab or found in both lists shows once.

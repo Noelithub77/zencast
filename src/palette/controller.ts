@@ -10,7 +10,7 @@ import { jumpId, readConfig, recordUsage, updateConfig, writeConfig } from "@/sh
 import { displaySequence } from "@/shared/keys"
 import { markOpenStart } from "./perf"
 import { bookmarkItems } from "./bookmarks"
-import { clearDraft } from "./draft"
+import { clearDraft, rememberDraft } from "./draft"
 import { inScope } from "./scopes"
 import { loadEngineName, rootItems } from "./sources"
 import { getState, HOST_ID, setState } from "./store"
@@ -142,7 +142,10 @@ function reportError(error: unknown) {
 export async function runAction(item: PaletteItem, action: ItemAction) {
   if (!item.transient) recordUsage(item.id)
   // Only a palette closed before anything ran keeps what was typed for the next open.
-  if (!action.keepOpen) clearDraft()
+  if (!action.keepOpen) {
+    if (!getState().stack.length) rememberDraft()
+    clearDraft()
+  }
   try {
     const view = await settle(action.run())
     if (view) setState((current) => ({ stack: [...current.stack, view] }))

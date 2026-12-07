@@ -3,6 +3,7 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { Command as CommandPrimitive } from "cmdk"
 import { memo, useCallback, useDeferredValue, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react"
 
+import { pageKey } from "@/browser/page-url"
 import { listContainers } from "@/browser/containers"
 import { bareHost, completeDomain, firstDomain, guessDomain, historyHosts, isHostPrefix, readDnsDomains, tabDomains } from "@/browser/hosts"
 import { engineFor, engineSearchUrl, type Engine } from "@/browser/engines"
@@ -18,7 +19,7 @@ import { cn } from "@/lib/utils"
 import { readConfig, readUsage } from "@/shared/config"
 import { comboFromEvent, displaySequence } from "@/shared/keys"
 import { ActionPanel } from "./ActionPanel"
-import { readDraft, saveDraft } from "./draft"
+import { readDraft, saveDraft, recallDraft, resetRecall } from "./draft"
 import { closePalette, popView, runAction, runCommandInPalette, saveRecording, toggleContainerTarget, toggleSpaceTarget } from "./controller"
 import { Keys } from "@/components/keys"
 import { assignHints, useModifierHold, type Hint, type Modifier } from "./hints"
@@ -221,11 +222,12 @@ interface LegendEntry {
 }
 
 /** Every key the palette takes with the held modifier, so none has to be learned. */
-function legend(held: Modifier, active: PaletteItem | undefined, hinted: boolean, closeKeys: string[]): LegendEntry[] {
+function legend(held: Modifier, active: PaletteItem | undefined, hinted: boolean, closeKeys: string[], recall: boolean): LegendEntry[] {
   const prefix = `${held}+`
   const entry = (keys: string, label: string) => ({ key: displaySequence(keys)[0]?.at(-1) ?? keys, label })
   const out = (active?.actions ?? []).flatMap((action) => (action.keys?.startsWith(prefix) ? [entry(action.keys, action.title)] : []))
   if (held === "ctrl" && (active?.actions.length ?? 0) > 1) out.push(entry("ctrl+j", "Actions"))
+  if (held === "alt" && recall) out.push({ key: "↑ / ↓", label: "Search history" })
   if (hinted) out.push({ key: "a–z", label: "Run the marked result" })
   out.push({ key: "1–9", label: held === "alt" ? "Open in space" : "Open in container" })
   out.push(...closeKeys.filter((keys) => keys.startsWith(prefix)).map((keys) => entry(keys, "Close")))
@@ -399,6 +401,7 @@ export function Palette() {
   if (seenKey !== viewKey) {
     // The root list picks up what was typed before the palette last closed without running anything.
     const draft = view ? null : readDraft()
+    resetRecall()
     setSeenKey(viewKey)
     setQuery(view?.prompt?.initial ?? draft?.query ?? "")
     setSelected("")
@@ -524,7 +527,7 @@ export function Palette() {
     else if (!url && !strong) out.push({ section: "Search", items: searchItems })
     out.push(...groupBySection(ranked))
     // Pages from history lead the web results in one section; a page found in both is listed once.
-    const webList = webItems(context, web.filter((result) => !visited.urls.has(result.url)), q)
+    const webList = webItems(context, web.filter((result) => !visited.urls.has(pageKey(result.url))), q)
     if (url || strong) webList.unshift(...searchItems)
     const merged = [...visited.items, ...webList]
     if (merged.length) out.push({ section: WEB_AND_HISTORY, items: merged })
@@ -594,7 +597,7 @@ export function Palette() {
     })))
   }, () => latched.current)
   const strip = useStrip(panel || recording ? null : held, context?.win ?? null, space?.id, openIn?.id)
-  const legendEntries = held && !panel && !recording ? legend(held, active, !!hints?.size, paletteKeys(readConfig())) : null
+  const legendEntries = held && !panel && !recording ? legend(held, active, !!hints?.size, paletteKeys(readConfig()), !view) : null
 
   // A recorded sequence ends after a pause, as in the settings page.
   const recorded = recording?.combos
@@ -654,6 +657,20 @@ export function Palette() {
         consume()
         run(active, numbered)
       } else if (isBrowserShortcut(combo)) consume()
+      return
+    }
+
+    if (!view && (combo === "alt+up" || combo === "alt+down")) {
+      consume()
+      const recalled = recallDraft(combo === "alt+up" ? -1 : 1, { query, scope, engine })
+      if (recalled) {
+        unlatch()
+        setQuery(recalled.query)
+        setScope(recalled.scope)
+        setEngine(recalled.engine)
+        setFill(false)
+        setSelected("")
+      }
       return
     }
 
@@ -897,6 +914,7 @@ export function Palette() {
               ref={inputRef}
               value={query + suffix}
               onValueChange={(value) => {
+                resetRecall()
                 const typed = !view && !scope && !engine && !query ? scopeFor(value.charAt(0)) : undefined
                 if (typed) {
                   setScope(typed)

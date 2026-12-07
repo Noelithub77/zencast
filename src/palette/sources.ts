@@ -1,3 +1,4 @@
+import { pageKey } from "@/browser/page-url"
 import {
   Folder01Icon,
   Layers01Icon,
@@ -462,6 +463,7 @@ export function webItems(
   search: (text: string) => string | Promise<string> = searchUrl,
 ): PaletteItem[] {
   const out: PaletteItem[] = []
+  const seen = new Set(listTabs(ctx.win).map((tab) => pageKey(tabUrl(tab))))
   for (const result of results) {
     // Bookmarks come from their own index, with keywords and folders.
     if (result.heuristic || result.source === "tab" || result.source === "bookmark") continue
@@ -477,6 +479,9 @@ export function webItems(
         actions: openActions(ctx, () => search(text)),
       })
     } else {
+      const key = pageKey(result.url)
+      if (seen.has(key)) continue
+      seen.add(key)
       out.push({
         id: `url:${result.url}`,
         transient: true,

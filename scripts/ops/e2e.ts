@@ -354,6 +354,77 @@ const SCENARIOS: Scenario[] = [
       return { ok, detail: "kept " + JSON.stringify(kept) + (selected ? " selected" : " unselected") + ", switched " + switched + ", after run " + JSON.stringify(after) }`,
   },
   {
+    name: "alt arrows recall submitted searches and restore the input buffer",
+    body: String.raw`${READY}
+      const target = newTab("data:text/html,<title>Recallquokka page</title>x")
+      await until(() => target.label === "Recallquokka page")
+      const input = () => shadow().querySelector("[cmdk-input]")
+      const open = async () => {
+        press("ctrl+k", document.documentElement)
+        await until(paletteOpen)
+        await sleep(80)
+      }
+      try {
+        await open()
+        typeQuery("recallquokka")
+        await until(() => resultTitles().some((title) => title.startsWith("Recallquokka page")))
+        press("enter")
+        await until(() => !paletteOpen())
+        await open()
+        typeQuery("unfinished buffer")
+        press("alt+up")
+        await until(() => input().value === "recallquokka")
+        press("alt+down")
+        await until(() => input().value === "unfinished buffer")
+        typeQuery("")
+        press("alt+up")
+        await until(() => input().value === "recallquokka")
+        press("alt+up")
+        await sleep(40)
+        press("alt+down")
+        await until(() => input().value === "recallquokka")
+        press("alt+down")
+        await until(() => input().value === "")
+        press("alt+down")
+        await sleep(40)
+        return { ok: input().value === "", detail: "recalled older searches; restored unfinished and empty buffers; down at the buffer stays empty" }
+      } finally {
+        await dismiss().catch(() => {})
+        gBrowser.removeTab(target)
+      }`,
+  },
+  {
+    name: "fragment variants appear once in history and disappear when the page is open",
+    body: String.raw`${READY}
+      const { PlacesUtils } = ChromeUtils.importESModule("resource://gre/modules/PlacesUtils.sys.mjs")
+      const base = "http://127.0.0.1:__LOCAL_PORT__/fragmentquokka/fps/"
+      const urls = [base + "#build=large", base + "#build=small", base + "#build=medium"]
+      await PlacesUtils.history.insertMany(urls.map((url) => ({ url, title: "Fragmentquokka estimator", visits: [{ date: new Date() }] })))
+      const historyRows = () => [...shadow().querySelectorAll('[cmdk-item][data-value^="history:"]')].filter((row) => row.textContent.includes("Fragmentquokka"))
+      let target
+      try {
+        press("ctrl+k", document.documentElement)
+        await until(paletteOpen)
+        typeQuery("fragmentquokka")
+        await until(() => historyRows().length > 0)
+        await sleep(200)
+        const unique = historyRows().length === 1
+        await dismiss()
+        target = newTab(base + "#build=current")
+        await until(() => target.linkedBrowser.currentURI.spec === base + "#build=current")
+        press("ctrl+k", document.documentElement)
+        await until(paletteOpen)
+        typeQuery("fragmentquokka")
+        await sleep(400)
+        const duplicates = [...shadow().querySelectorAll('[cmdk-item]')].filter((row) => /^(history:|url:)/.test(row.getAttribute("data-value") || "") && row.textContent.toLowerCase().includes("fragmentquokka"))
+        return { ok: unique && duplicates.length === 0, detail: "one history row: " + unique + "; history/web duplicates beside open tab: " + duplicates.length }
+      } finally {
+        await dismiss().catch(() => {})
+        if (target) gBrowser.removeTab(target)
+        await PlacesUtils.history.remove(urls)
+      }`,
+  },
+  {
     name: "palette keys win over the browser's while it is open",
     body: String.raw`${READY}
       const target = newTab("data:text/html,<title>Close%20me%20please</title>x")

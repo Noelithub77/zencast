@@ -6,6 +6,7 @@ import { differenceInCalendarDays, differenceInCalendarMonths, differenceInCalen
 
 import { bareHost } from "@/browser/hosts"
 import { closedTabs, reopenClosedTab, searchHistory, type ClosedTab, type HistoryQuery, type Visit } from "@/browser/history"
+import { pageKey, uniquePages } from "@/browser/page-url"
 import { listTabs, tabUrl } from "@/browser/tabs"
 import type { CommandContext, PaletteItem } from "@/commands/types"
 import { fuzzyFilter } from "./search"
@@ -74,18 +75,17 @@ function visitItem(ctx: CommandContext, visit: Visit, now: number): PaletteItem 
 /** Closed tabs first, then visits; a page reopened from "Recently closed" isn't listed twice. */
 function historyItems(ctx: CommandContext, closed: ClosedTab[], visits: Visit[]): PaletteItem[] {
   const now = Date.now()
-  const reopenable = new Set(closed.map((tab) => tab.url))
+  const reopenable = closed.map((tab) => tab.url)
   return [
     ...closed.map((tab) => closedItem(ctx, tab, now)),
-    ...visits.filter((visit) => !reopenable.has(visit.url)).map((visit) => visitItem(ctx, visit, now)),
+    ...uniquePages(visits, reopenable).map((visit) => visitItem(ctx, visit, now)),
   ]
 }
 
 function matchItems(ctx: CommandContext, visits: Visit[]): PaletteItem[] {
-  const open = new Set(listTabs(ctx.win).map(tabUrl))
+  const open = listTabs(ctx.win).map(tabUrl)
   const now = Date.now()
-  return visits
-    .filter((visit) => !open.has(visit.url))
+  return uniquePages(visits, open)
     .map((visit) => ({
       ...visitItem(ctx, visit, now),
       scope: undefined,
@@ -133,7 +133,7 @@ export function useHistory(context: CommandContext | null, enabled: boolean, tex
 export function useHistoryMatches(context: CommandContext | null, enabled: boolean, text: string): { items: PaletteItem[]; urls: Set<string> } {
   const visits = useVisits(context, enabled, text, ROOT_QUERY)
   return useMemo(() => {
-    const urls = new Set(visits.map((visit) => visit.url))
+    const urls = new Set(visits.map((visit) => pageKey(visit.url)))
     return { items: context && visits.length ? matchItems(context, visits) : [], urls }
   }, [context, visits])
 }

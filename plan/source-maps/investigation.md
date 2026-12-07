@@ -50,4 +50,40 @@ The settings JavaScript map remains usable for mapping and attribution despite t
 
 Leave normal builds unchanged: they do not request source maps, and both diagnostic builds produce the same application code and CSS. Keep the invocation above for future settings JavaScript analysis. No dependency update, warning suppression, runtime change, or profile install is needed for this investigation.
 
-Production CSS maps and the malformed unused CSS paths remain outside the verified result. The palette's separate CSS-hoisting and script-rewriting plugin was not tested here; do not extend these settings-build conclusions to it without separate checks.
+The palette's separate CSS-hoisting and script-rewriting plugin was not tested here; do not extend these settings-build conclusions to it without separate checks. The CSS-path follow-up below narrows the remaining CSS limitation.
+
+
+## CSS-path follow-up
+
+The owner requested investigation of the malformed CSS paths as well.
+
+### Where the paths change
+
+Captured the Tailwind build transform's returned CSS and map before Vite's CSS processing, once with default optimization and once with `tailwindcss({ optimize: false })`. This used temporary in-memory plugin instrumentation, without editing installed dependencies or project configuration.
+
+- Without Tailwind optimization, the compiler returns six absolute CSS source paths. They resolve to real files, including `/home/noel/Projects/hobby/zencast/src/settings/settings.css`.
+- With optimization, the map contains a synthetic `input.css` entry and the six original paths without their leading `/`.
+- Vite/Rolldown then treats those paths as relative to the module directory. This explains the duplicated prefix in the final JavaScript map: `.../zencast/home/noel/Projects/hobby/zencast/...`.
+- In the emitted JavaScript map, none of the seven optimized CSS paths resolves to a file; all six unoptimized CSS paths resolve correctly. These are still unused by the JavaScript mapping segments.
+
+Tailwind's [build hook](https://github.com/tailwindlabs/tailwindcss/blob/v4.3.3/packages/%40tailwindcss-vite/src/index.ts#L395-L400) passes its compiler map into `optimize()`. The [optimizer](https://github.com/tailwindlabs/tailwindcss/blob/v4.3.3/packages/%40tailwindcss-node/src/optimize.ts#L26-L57) invokes Lightning CSS with `filename: 'input.css'` by default and forwards the input map. The raw compiler-map serializer [passes through the original source URLs](https://github.com/tailwindlabs/tailwindcss/blob/v4.3.3/packages/%40tailwindcss-node/src/source-maps.ts#L27-L36).
+
+A direct call to the installed Lightning CSS 1.32.0 with the captured compiler CSS and map reproduces the lost leading slash on its first pass. Vite is not needed to reproduce it. The already-installed Lightning CSS 1.33.0 also reproduces the path behavior. Setting an absolute `filename`, setting `projectRoot`, or converting the input sources to `file:///` URLs did not preserve absolute source paths in these probes. No dependency version was changed.
+
+### Mapping accuracy beyond paths
+
+Queried the captured raw maps using the installed `source-map-js` consumer:
+
+- The unoptimized final `body` selector maps to `src/settings/settings.css`, line 6; its background declaration maps to line 7, as expected.
+- The optimized selector maps to Nunito's `index.css`, line 25, and the checked declarations map to that font stylesheet's line 33. These locations are wrong.
+- A direct first Lightning CSS pass already maps the selector to Nunito's line 33; a second pass maps it to line 25. This reproduces inaccurate CSS positions before Vite's map composition.
+
+The mapping defect is demonstrated for this concrete rule. It does not imply that every CSS mapping is wrong, or that the generated CSS is wrong.
+
+### Diagnostic workaround and remaining boundary
+
+For inspecting Tailwind's generated CSS, enable `css.devSourcemap` and disable **Tailwind's** optimizer using `tailwindcss({ optimize: false })`. Capture the transform's returned CSS and map together before Vite processes it. This preserves the source paths and the checked rule's source locations. Disabling only Vite's `build.cssMinify` is not the same thing: Tailwind still runs its optimizer.
+
+Do not attach that transform map to the final emitted CSS: Vite subsequently rewrites asset URLs and minifies the CSS, so the generated positions can change. Vite's [CSS asset emission](https://github.com/vitejs/vite/blob/v8.3.5/packages/vite/src/node/plugins/css.ts#L873-L889) finalizes and emits the CSS string without an accompanying CSS map in this tested pipeline. Both optimized and unoptimized settings builds still emit no `.css.map`.
+
+Leave normal builds unchanged. This investigation establishes an upstream optimizer boundary and a limited transform-level diagnostic workaround; it does not implement final production CSS source maps or justify changing production optimization.

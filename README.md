@@ -118,6 +118,7 @@ A site's own shortcuts win: on GitHub, `Ctrl+K` is GitHub's search. A key the pa
 | `Alt+P` | Pin or unpin the tab; `Alt+Shift+P` sets its pinned URL to the current URL |
 | `Ctrl+Shift+N` | New folder, or a subfolder of the current tab's folder |
 | `Alt+Shift+C` | Move the tab to a container; `Ctrl+Enter` takes its signed-in session along |
+| `Ctrl+Shift+1…9` | Move the tab to container 1…9 |
 | `Alt+Shift+W` | Reset the tab's site data and history |
 | `Alt+S` | Past sessions |
 | `Alt+L` | Local dev servers |

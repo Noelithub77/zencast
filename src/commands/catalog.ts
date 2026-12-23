@@ -22,6 +22,7 @@ import {
   UserGroupIcon,
 } from "@hugeicons/core-free-icons"
 
+import { notifyContainer } from "@/browser/toast"
 import { archiveFolder, countTabs, readArchive, restoreFolder } from "@/browser/archive"
 import { listContainers, openInContainer, reopenInContainer } from "@/browser/containers"
 import {
@@ -149,6 +150,26 @@ const switchToSpaceN: Command[] = Array.from({ length: 9 }, (_, i) => ({
   defaultKeys: [`alt+${i + 1}`],
   when: (ctx) => listWorkspaces(ctx.win).length > i,
   run: (ctx) => switchWorkspace(ctx.win, listWorkspaces(ctx.win)[i].uuid),
+}))
+
+const moveToContainerN: Command[] = Array.from({ length: 9 }, (_, i) => ({
+  id: `tab.moveToContainer.${i + 1}`,
+  title: `Move tab to container ${i + 1}`,
+  section: "Containers",
+  icon: Exchange01Icon,
+  hidden: true,
+  defaultKeys: [`ctrl+shift+${i + 1}`],
+  when: (ctx) => isWebPage(ctx) && listContainers().length > i,
+  run: (ctx) => {
+    const container = listContainers()[i]
+    if (!container) return
+    if (ctx.tab.userContextId === container.id) {
+      notifyContainer(ctx.win, "Already in", container)
+      return
+    }
+    reopenInContainer(ctx.win, ctx.tab, container.id)
+    notifyContainer(ctx.win, "Moved to", container)
+  },
 }))
 
 const CORE: Command[] = [
@@ -409,6 +430,7 @@ const CORE: Command[] = [
       }
     },
   },
+  ...moveToContainerN,
 
   // Privacy
   {

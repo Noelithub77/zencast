@@ -62,6 +62,7 @@ Zencast is a project, not a product. Describe it as a project everywhere.
 
 ### Palette
 
+- 2026-12-14 **[chosen]**: in history results (both root search and `!` history), collapse repeated entries that share the same title on the same host (as well as fragment variants) and keep only the most recent visit.
 - 2026-12-07 **[chosen]**: collapse repeated page results, including fragment variants, across history and web results; a page already open stays in the tab results. Keep separate query parameters distinct.
 - 2026-12-07 **[chosen]**: Alt+↑/↓ recalls submitted palette searches in the current browser window only, including their scope or engine, while plain ↑/↓ keeps navigating results. Down past the newest restores the previous input buffer, or empties it when there was none.
 
@@ -136,6 +137,7 @@ Zencast is a project, not a product. Describe it as a project everywhere.
 | Alt+Shift+P | Change the pin to the current URL |
 | Ctrl+Shift+N | New folder in the space, or a subfolder when the tab is already in a folder |
 | Alt+Shift+C | Move the tab to another container: Enter reopens it there, Ctrl+Enter takes its signed-in session (cookies and all), copying the session is in Ctrl+J. Alt+M is free since 2026-10-28 |
+| Ctrl+Shift+1…9 | Move the current tab directly to container 1…9 (added 2026-12-16) |
 | Alt+Shift+W | Reset tab data: site data and history (renamed from Wipe tab on 2026-10-29) |
 | Ctrl+Space, then a key | Chords: F moves to a folder, S to a space, C to a container (opens the tab's page there), E toggles essentials. W is only reset (Alt+Shift+W) since 2026-10-28 |
 | Ctrl+. | Give any command, tab, bookmark or site its own key |
@@ -148,6 +150,8 @@ The keybinding system should show all native Zen bindings and be more customizab
 ### Feedback
 
 Use Zen's native toast, the one that says "URL copied" on Ctrl+Shift+C, for messages like "moved to this workspace". Don't build a custom overlay.
+
+**[chosen]** Ctrl+Shift+1…9 shows the destination container’s colour at the top right. Keep simultaneous Zen notifications readable.
 
 ### Settings page
 

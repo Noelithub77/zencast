@@ -6,7 +6,7 @@ import { differenceInCalendarDays, differenceInCalendarMonths, differenceInCalen
 
 import { bareHost } from "@/browser/hosts"
 import { closedTabs, reopenClosedTab, searchHistory, type ClosedTab, type HistoryQuery, type Visit } from "@/browser/history"
-import { pageKey, uniquePages } from "@/browser/page-url"
+import { collapseVisits, pageKey } from "@/browser/page-url"
 import { listTabs, tabUrl } from "@/browser/tabs"
 import type { CommandContext, PaletteItem } from "@/commands/types"
 import { fuzzyFilter } from "./search"
@@ -15,8 +15,10 @@ import { openActions } from "./sources"
 const DEBOUNCE_MS = 40
 const CLOSED = "Recently closed"
 export const WEB_AND_HISTORY = "Web and history"
+const ROOT_LIMIT = 5
 const SCOPE_QUERY: HistoryQuery = { order: "recent", limit: 300 }
-const ROOT_QUERY: HistoryQuery = { order: "frecent", limit: 5 }
+// Fetch extra candidates so collapsing repeated pages and open tabs still fills the root list.
+const ROOT_QUERY: HistoryQuery = { order: "frecent", limit: 30 }
 
 /** "Today", "Yesterday", "3 days ago", "Last week", "2 weeks ago", "Last month", "5 months ago", "Last year". */
 export function relativeDay(ms: number, now = Date.now()): string {
@@ -78,21 +80,8 @@ function historyItems(ctx: CommandContext, closed: ClosedTab[], visits: Visit[])
   const reopenable = closed.map((tab) => tab.url)
   return [
     ...closed.map((tab) => closedItem(ctx, tab, now)),
-    ...uniquePages(visits, reopenable).map((visit) => visitItem(ctx, visit, now)),
+    ...collapseVisits(visits, reopenable).map(({ visit }) => visitItem(ctx, visit, now)),
   ]
-}
-
-function matchItems(ctx: CommandContext, visits: Visit[]): PaletteItem[] {
-  const open = listTabs(ctx.win).map(tabUrl)
-  const now = Date.now()
-  return uniquePages(visits, open)
-    .map((visit) => ({
-      ...visitItem(ctx, visit, now),
-      scope: undefined,
-      section: WEB_AND_HISTORY,
-      accessory: relativeDay(visit.visited, now),
-      accessoryColor: "var(--faint)",
-    }))
 }
 
 /** Pages from history matching the text, searched again as it changes; the last ones stay up until the next arrive. */
@@ -125,6 +114,21 @@ export function useHistory(context: CommandContext | null, enabled: boolean, tex
   }, [context, enabled, text, visits])
 }
 
+function matchItems(ctx: CommandContext, visits: Visit[]): { items: PaletteItem[]; urls: Set<string> } {
+  const open = listTabs(ctx.win).map(tabUrl)
+  const groups = collapseVisits(visits, open).slice(0, ROOT_LIMIT)
+  const now = Date.now()
+  const items = groups.map(({ visit }) => ({
+    ...visitItem(ctx, visit, now),
+    scope: undefined,
+    section: WEB_AND_HISTORY,
+    accessory: relativeDay(visit.visited, now),
+    accessoryColor: "var(--faint)",
+  }))
+  const urls = new Set([...open.map(pageKey), ...groups.flatMap((group) => group.urls)])
+  return { items, urls }
+}
+
 /**
  * The best matching pages from history for the root search, each marked with when it was last
  * visited. Pages open in a tab are left to the tab rows. `urls` lists every page found, so the
@@ -132,8 +136,5 @@ export function useHistory(context: CommandContext | null, enabled: boolean, tex
  */
 export function useHistoryMatches(context: CommandContext | null, enabled: boolean, text: string): { items: PaletteItem[]; urls: Set<string> } {
   const visits = useVisits(context, enabled, text, ROOT_QUERY)
-  return useMemo(() => {
-    const urls = new Set(visits.map((visit) => pageKey(visit.url)))
-    return { items: context && visits.length ? matchItems(context, visits) : [], urls }
-  }, [context, visits])
+  return useMemo(() => (context && visits.length ? matchItems(context, visits) : { items: [], urls: new Set<string>() }), [context, visits])
 }

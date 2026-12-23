@@ -425,6 +425,43 @@ const SCENARIOS: Scenario[] = [
       }`,
   },
   {
+    name: "repeated history entries with the same title on a host keep only the most recent visit",
+    body: String.raw`${READY}
+      const { PlacesUtils } = ChromeUtils.importESModule("resource://gre/modules/PlacesUtils.sys.mjs")
+      const host = "https://studyhubquokka.example"
+      const now = Date.now()
+      const entries = [
+        { url: host + "/old", title: "Studyhubquokka", visits: [{ date: new Date(now - 3 * 86_400_000) }] },
+        { url: host + "/latest", title: "Studyhubquokka", visits: [{ date: new Date(now - 60_000) }] },
+        { url: host + "/mid", title: "Studyhubquokka", visits: [{ date: new Date(now - 2 * 86_400_000) }] },
+        { url: host + "/console", title: "Studyhubquokka Console", visits: [{ date: new Date(now - 120_000) }] },
+      ]
+      await PlacesUtils.history.insertMany(entries)
+      const rowsFor = (label) => [...shadow().querySelectorAll('[cmdk-item][data-value^="history:"]')].filter((row) => row.textContent.includes(label))
+      try {
+        press("ctrl+k", document.documentElement)
+        await until(paletteOpen)
+        typeQuery("studyhubquokka")
+        await until(() => rowsFor("Studyhubquokka").length > 0)
+        await sleep(200)
+        const rootRows = rowsFor("Studyhubquokka")
+        const rootIds = rootRows.map((row) => row.getAttribute("data-value"))
+        const rootOk = rootIds.length === 2 && rootIds.includes("history:" + host + "/latest") && rootIds.includes("history:" + host + "/console")
+        await dismiss()
+        press("ctrl+k", document.documentElement)
+        await until(paletteOpen)
+        typeQuery("!studyhubquokka")
+        await until(() => rowsFor("Studyhubquokka").length > 0)
+        await sleep(200)
+        const scopeIds = rowsFor("Studyhubquokka").map((row) => row.getAttribute("data-value"))
+        const scopeOk = scopeIds.length === 2 && scopeIds.includes("history:" + host + "/latest") && scopeIds.includes("history:" + host + "/console")
+        return { ok: rootOk && scopeOk, detail: "root: " + rootIds.join(", ") + "; scope: " + scopeIds.join(", ") }
+      } finally {
+        await dismiss().catch(() => {})
+        await PlacesUtils.history.remove(entries.map((entry) => entry.url))
+      }`,
+  },
+  {
     name: "palette keys win over the browser's while it is open",
     body: String.raw`${READY}
       const target = newTab("data:text/html,<title>Close%20me%20please</title>x")
@@ -489,6 +526,44 @@ const SCENARIOS: Scenario[] = [
       const replaced = !tab.isConnected
       if (moved) gBrowser.removeTab(moved)
       return { ok: !!picker && !!moved && replaced, detail: "picker " + !!picker + "; moved to a container " + !!moved + "; original closed " + replaced }`,
+  },
+  {
+    name: "ctrl+shift+1 moves the tab to container 1, shows a toast, skips reopening when already there, and passes through when missing",
+    body: String.raw`${READY}
+      const containers = identities.getPublicIdentities()
+      const first = containers[0]
+      const firstName = identities.getUserContextLabel(first.userContextId)
+      const url = "http://localhost:${LOCAL_PORT}/"
+      const tab = newTab(url)
+      await until(() => tab.linkedBrowser?.currentURI?.spec === url)
+      gBrowser.selectedTab = tab
+      gBrowser.selectedBrowser.focus()
+      await sleep(200)
+      press("ctrl+shift+1", document.documentElement)
+      const moved = await until(() => gBrowser.tabs.find((t) => t.linkedBrowser?.currentURI?.spec === url && t.userContextId === first.userContextId), 3000).catch(() => null)
+      const replaced = !tab.isConnected
+      const toast = await until(() => toastText().includes("Moved to " + firstName) && toastText(), 3000).catch(() => "")
+      let stayed = false
+      let missingPassed = false
+      if (moved) {
+        gBrowser.selectedTab = moved
+        await sleep(100)
+        press("ctrl+shift+1", document.documentElement)
+        await sleep(150)
+        stayed = moved.isConnected && gBrowser.selectedTab === moved
+        const missing = containers.length + 1
+        if (missing <= 9) {
+          const event = press("ctrl+shift+" + missing, document.documentElement)
+          missingPassed = !event.defaultPrevented
+        } else {
+          missingPassed = true
+        }
+        gBrowser.removeTab(moved)
+      }
+      return {
+        ok: !!moved && replaced && Boolean(toast) && stayed && missingPassed,
+        detail: "moved=" + !!moved + " replaced=" + replaced + " toast=" + JSON.stringify(toast) + " stayed=" + stayed + " missingPassed=" + missingPassed,
+      }`,
   },
   {
     name: "alt+p pins and unpins",

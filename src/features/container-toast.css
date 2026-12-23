@@ -1,0 +1,31 @@
+/* Zen normally positions every toast absolutely at the same point. */
+:root #zen-toast-container:has(label[data-l10n-id="zencast-container-toast"]) {
+  inset: 12px 12px auto auto;
+  transform: none;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+
+  & > .zen-toast {
+    position: relative;
+    translate: none;
+  }
+
+  & > .zen-toast:has(label[data-l10n-id="zencast-container-toast"]) {
+    order: -1;
+    background: var(--zencast-container-color, #a0a0a0);
+    color: #191b23;
+    padding-inline: 10px;
+    max-width: min(28rem, 85vw);
+
+    & > vbox {
+      min-width: 0;
+    }
+
+    & label {
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+  }
+}

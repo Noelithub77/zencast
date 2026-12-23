@@ -2,3 +2,4 @@
 zencast-toast = { $text }
 zencast-toast-action =
     .label = { $label }
+zencast-container-toast = { $text }

@@ -1,9 +1,12 @@
 // Confirmations use Zen's own toast (the one behind "Copied current URL"). It only shows Fluent
 // messages, so a one-message Fluent file carries our text as an argument.
 
+import type { Container } from "./containers"
+
 const SOURCE = "zencast"
 const RESOURCE = "zencast.ftl"
 const MESSAGE = "zencast-toast"
+const CONTAINER = "zencast-container-toast"
 const ACTION = "zencast-toast-action"
 const BASE = "chrome://sine/content/zencast/locales/"
 
@@ -36,4 +39,14 @@ export function notify(win: Window, text: string, action?: ToastAction) {
   })
   const button = action && doc.getElementById(ACTION)
   if (action && button) doc.l10n.setAttributes(button, ACTION, { label: action.label })
+}
+
+export function notifyContainer(win: Window, status: "Moved to" | "Already in", container: Container) {
+  const text = `${status} ${container.name}`
+  void win.gZenUIManager.showToast(CONTAINER, { l10nArgs: { text } })
+  // Zen inserts the toast synchronously, then awaits its entrance animation.
+  const label = win.document.querySelector(`.zen-toast label[data-l10n-id="${CONTAINER}"]`)
+  if (!label) return
+  win.document.l10n.setAttributes(label, CONTAINER, { text })
+  label.closest<HTMLElement>(".zen-toast")?.style.setProperty("--zencast-container-color", container.color)
 }

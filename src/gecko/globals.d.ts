@@ -47,7 +47,7 @@ declare global {
     readonly currentURI: nsIURI
     readonly contentPrincipal: nsIPrincipal
     readonly contentDocument: Document | null
-    readonly browsingContext: { readonly sessionHistory: SessionHistory | null } | null
+    readonly browsingContext: { readonly sessionHistory: SessionHistory | null; readonly currentWindowGlobal: WindowGlobalParent | null } | null
     reload(): void
     reloadWithFlags(flags: number): void
     purgeSessionHistory(): void
@@ -266,6 +266,7 @@ declare global {
   }
 
   interface GeckoServices {
+    clipboard: { readonly kGlobalClipboard: number; setData(data: Transferable, owner: null, clipboard: number): void }
     prefs: PrefBranch
     perms: {
       testPermissionFromPrincipal(principal: nsIPrincipal, type: string): number
@@ -333,6 +334,62 @@ declare global {
       getMostRecentWindow(type: string): Window | null
       getEnumerator(type: string): Iterable<Window>
     }
+    /** Parent process message manager; its sharedData reaches every content process. */
+    ppmm: { readonly sharedData: { set(key: string, value: unknown): void; delete(key: string): void; flush(): void } }
+    /** Content process message manager, the read side of ppmm.sharedData. */
+    cpmm: { readonly sharedData: SharedDataReader }
+  }
+
+  interface SharedDataReader extends EventTarget {
+    get(key: string): unknown
+  }
+
+  /** Fired on cpmm.sharedData when the parent flushes new values. */
+  interface SharedDataChangeEvent extends Event {
+    readonly changedKeys: string[]
+  }
+
+  interface WindowActorSide {
+    esModuleURI: string
+    events?: Record<string, { capture?: boolean; createActor?: boolean }>
+  }
+
+  interface WindowActorOptions {
+    parent?: { esModuleURI: string }
+    child: WindowActorSide
+    matches?: string[]
+    allFrames?: boolean
+    messageManagerGroups?: string[]
+    /** Lets the child load in ordinary web content processes. */
+    safeForUntrustedWebProcess?: boolean
+  }
+
+  interface WindowGlobalParent {
+    getActor(name: string): { sendAsyncMessage(name: string, data?: unknown): void }
+  }
+
+  /** Base class of the child half of a JSWindowActor, running in the page's content process. */
+  class JSWindowActorChild {
+    /** The page's window, with its own constructors (`new win.PointerEvent(…)`), seen through Xrays. */
+    readonly contentWindow: (Window & typeof globalThis) | null
+    readonly document: Document | null
+    readonly docShell: { readonly chromeEventHandler: EventTarget | null }
+    sendAsyncMessage(name: string, data?: unknown): void
+    sendQuery(name: string, data?: unknown): Promise<unknown>
+  }
+
+  interface GeckoSandbox {
+    readonly __brand: "GeckoSandbox"
+  }
+
+  /** Components.utils, for sandboxes that run user code against a page. */
+  var Cu: {
+    Sandbox(
+      principal: nsIPrincipal,
+      options: { sandboxPrototype?: Window; wantXrays?: boolean; sandboxName?: string; wantGlobalProperties?: string[] },
+    ): GeckoSandbox
+    evalInSandbox(source: string, sandbox: GeckoSandbox, version?: string, filename?: string, line?: number): unknown
+    nukeSandbox(sandbox: GeckoSandbox): void
   }
 
   interface SubprocessProcess {
@@ -361,6 +418,9 @@ declare global {
     nsIHttpChannel: object
     nsIUploadChannel2: object
     nsIStringInputStream: object
+    nsIClipboardHelper: object
+    nsITransferable: object
+    imgITools: object
   }
 
   interface StringInputStream {
@@ -390,7 +450,24 @@ declare global {
     requestDNSInfo(callback: (data: { entries: DnsCacheEntry[] }) => void): void
   }
 
+  /** A decoded image. */
+  interface ImageContainer {
+    readonly width: number
+    readonly height: number
+  }
+
+  interface Transferable {
+    init(context: null): void
+    addDataFlavor(flavor: string): void
+    setTransferData(flavor: string, data: ImageContainer): void
+  }
+
   interface GeckoComponentsClasses {
+    "@mozilla.org/widget/transferable;1": { createInstance(iface: GeckoComponentsInterfaces["nsITransferable"]): Transferable }
+    "@mozilla.org/image/tools;1": {
+      getService(iface: GeckoComponentsInterfaces["imgITools"]): { decodeImageFromArrayBuffer(data: ArrayBuffer, type: string): ImageContainer }
+    }
+    "@mozilla.org/widget/clipboardhelper;1": { getService(iface: GeckoComponentsInterfaces["nsIClipboardHelper"]): { copyString(text: string): void } }
     "@mozilla.org/network/dashboard;1": { getService(iface: GeckoComponentsInterfaces["nsIDashboard"]): NetDashboard }
     "@mozilla.org/io/string-input-stream;1": {
       createInstance(iface: GeckoComponentsInterfaces["nsIStringInputStream"]): StringInputStream
@@ -489,6 +566,12 @@ declare global {
   }
 
   interface GeckoModuleMap {
+    "resource://gre/modules/Downloads.sys.mjs": { Downloads: { getPreferredDownloadsDirectory(): Promise<string> } }
+    "chrome://sine/content/zencast/history-search.sys.mjs": typeof import("@/browser/history-search/service")
+    "resource://gre/modules/Timer.sys.mjs": {
+      setTimeout(callback: () => void, delay: number): number
+      clearTimeout(timer: number): void
+    }
     "chrome://userscripts/content/core/utils.sys.mjs": {
       default: {
         /** mods.json as Sine keeps it. */
@@ -546,6 +629,8 @@ declare global {
   }
 
   interface GeckoChromeUtils {
+    registerWindowActor(name: string, options: WindowActorOptions): void
+    unregisterWindowActor(name: string): void
     importESModule<K extends keyof GeckoModuleMap>(
       url: K,
       options?: { global?: "shared" | "current" | "contextual" },
@@ -580,6 +665,14 @@ declare global {
     }
     /** Hooks installed by the mod for the settings page and benchmarks. */
     Zencast?: ZencastApi
+    /** Chrome-only helpers on any window, including a page's seen from its content process. */
+    readonly windowUtils: {
+      readonly AUTHOR_SHEET: number
+      loadSheetUsingURIString(url: string, type: number): void
+      removeSheetUsingURIString(url: string, type: number): void
+    }
+    /** The page's own constructor, for code whose global (a system module) has none. */
+    readonly MutationObserver: typeof MutationObserver
   }
 
   interface ZencastApi {
@@ -588,6 +681,10 @@ declare global {
     perf(reset?: boolean): Record<"open" | "search" | "web", number[]>
     /** Pauses keybindings while the settings page records a shortcut. */
     setRecording(on: boolean): void
+    /** Shows a site extension's toast in this window. */
+    notify(text: string): void
+    /** Saves a site extension's images into Downloads. */
+    saveImages(folder: string, images: unknown[]): Promise<Array<string | null>>
   }
 
   interface Event {
@@ -605,6 +702,7 @@ declare global {
     readJSON(path: string): Promise<unknown>
     writeJSON(path: string, value: unknown, options?: { tmpPath?: string }): Promise<number>
     exists(path: string): Promise<boolean>
+    write(path: string, data: Uint8Array): Promise<number>
     readUTF8(path: string): Promise<string>
     getChildren(path: string, options?: { ignoreAbsent?: boolean }): Promise<string[]>
     stat(path: string): Promise<{ type: "regular" | "directory" | "other" }>
@@ -626,6 +724,7 @@ declare global {
     new (name: string, metaSource: string, locales: string[], prePath: string, options?: object, index?: string[]): L10nFileSource
   }
   var Services: GeckoServices
+  var ChromeWorker: new (url: string) => Worker
   var ChromeUtils: GeckoChromeUtils
   var Ci: GeckoComponentsInterfaces
   var Cr: { readonly NS_BINDING_ABORTED: number }

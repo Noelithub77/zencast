@@ -3,7 +3,6 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { Command as CommandPrimitive } from "cmdk"
 import { memo, useCallback, useDeferredValue, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react"
 
-import { pageKey } from "@/browser/page-url"
 import { listContainers } from "@/browser/containers"
 import { bareHost, completeDomain, firstDomain, guessDomain, historyHosts, isHostPrefix, readDnsDomains, tabDomains } from "@/browser/hosts"
 import { engineFor, engineSearchUrl, type Engine } from "@/browser/engines"
@@ -29,8 +28,8 @@ import { buildIndex, isStrongMatch, search } from "./search"
 import { quickLink } from "./bookmarks"
 import { modItems } from "@/commands/mods"
 import { scopeFor, SCOPES, type Scope } from "./scopes"
-import { useHistory, useHistoryMatches, WEB_AND_HISTORY } from "./history"
-import { assistantItem, defaultEngineName, openActions, queryItems, rootWithSettings, settingsSearchItem, webItems } from "./sources"
+import { useHistory, useHistoryMatches, WEB_AND_HISTORY, withoutHistoryDuplicates } from "./history"
+import { assistantItem, defaultEngineName, openActions, queryItems, rootWithSettings, settingsSearchItem, THIS_SITE, webItems } from "./sources"
 import { getState, HOST_ID, setState, usePalette } from "./store"
 
 const WEB_DEBOUNCE_MS = 40
@@ -417,7 +416,7 @@ export function Palette() {
   const q = query.trim()
   const wantsSettings = !view && !scope && !engine && q.length >= 2
   const mods = useMods(context, scope?.id === "mods", root)
-  const history = useHistory(context, scope?.id === "history", q)
+  const history = useHistory(context, open && scope?.id === "history", q)
   const visited = useHistoryMatches(context, open && !view && !scope && !engine && q.length >= 2, q)
 
   const index = useMemo(() => {
@@ -492,9 +491,10 @@ export function Palette() {
         .slice(0, RECENT_TABS)
       const current = tabs.filter((item) => item.id === here)
       const groups: Group[] = [
+        { section: THIS_SITE, items: root.filter((item) => item.section === THIS_SITE) },
         { section: "Recent tabs", items: recent },
         { section: "Current tab", items: current },
-        ...groupBySection(found.filter((item) => !isTabRow(item))),
+        ...groupBySection(found.filter((item) => !isTabRow(item) && item.section !== THIS_SITE)),
       ]
       return { groups: groups.filter((group) => group.items.length), suffix: "" }
     }
@@ -527,7 +527,7 @@ export function Palette() {
     else if (!url && !strong) out.push({ section: "Search", items: searchItems })
     out.push(...groupBySection(ranked))
     // Pages from history lead the web results in one section; a page found in both is listed once.
-    const webList = webItems(context, web.filter((result) => !visited.urls.has(pageKey(result.url))), q)
+    const webList = webItems(context, withoutHistoryDuplicates(web, visited), q)
     if (url || strong) webList.unshift(...searchItems)
     const merged = [...visited.items, ...webList]
     if (merged.length) out.push({ section: WEB_AND_HISTORY, items: merged })

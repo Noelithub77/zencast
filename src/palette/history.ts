@@ -5,9 +5,10 @@ import { useEffect, useMemo, useState } from "react"
 import { differenceInCalendarDays, differenceInCalendarMonths, differenceInCalendarYears, format } from "date-fns"
 
 import { bareHost } from "@/browser/hosts"
-import { closedTabs, reopenClosedTab, searchHistory, type ClosedTab, type HistoryQuery, type Visit } from "@/browser/history"
+import { closedTabs, historySearch, reopenClosedTab, type ClosedTab, type HistoryQuery, type Visit } from "@/browser/history"
 import { collapseVisits, pageKey } from "@/browser/page-url"
 import { listTabs, tabUrl } from "@/browser/tabs"
+import type { WebResult } from "@/browser/urlbar"
 import type { CommandContext, PaletteItem } from "@/commands/types"
 import { fuzzyFilter } from "./search"
 import { openActions } from "./sources"
@@ -15,10 +16,9 @@ import { openActions } from "./sources"
 const DEBOUNCE_MS = 40
 const CLOSED = "Recently closed"
 export const WEB_AND_HISTORY = "Web and history"
-const ROOT_LIMIT = 5
-const SCOPE_QUERY: HistoryQuery = { order: "recent", limit: 300 }
-// Fetch extra candidates so collapsing repeated pages and open tabs still fills the root list.
-const ROOT_QUERY: HistoryQuery = { order: "frecent", limit: 30 }
+const SCOPE_QUERY = { grouped: false, limit: 300 }
+const ROOT_QUERY = { grouped: true, limit: 30 }
+const NO_VISITS: Visit[] = []
 
 /** "Today", "Yesterday", "3 days ago", "Last week", "2 weeks ago", "Last month", "5 months ago", "Last year". */
 export function relativeDay(ms: number, now = Date.now()): string {
@@ -84,23 +84,51 @@ function historyItems(ctx: CommandContext, closed: ClosedTab[], visits: Visit[])
   ]
 }
 
-/** Pages from history matching the text, searched again as it changes; the last ones stay up until the next arrive. */
-function useVisits(context: CommandContext | null, enabled: boolean, text: string, query: HistoryQuery): Visit[] {
-  const [visits, setVisits] = useState<Visit[]>([])
+function titleKey(url: string, title: string): string | null {
+  const host = bareHost(url)
+  return host && title ? `${host}\n${title}` : null
+}
+
+/** The URL bar can return another path from a history group already represented in the palette. */
+export function withoutHistoryDuplicates(results: WebResult[], { urls, visits }: { urls: Set<string>; visits: Visit[] }): WebResult[] {
+  const pages = new Set(visits.map((visit) => titleKey(visit.url, visit.title)))
+  return results.filter((result) => {
+    if (result.kind !== "url") return true
+    const page = titleKey(result.url, result.title)
+    return !urls.has(pageKey(result.url)) && (page === null || !pages.has(page))
+  })
+}
+
+/** Keep results tied to the text that requested them, including when the index updates mid-query. */
+function useVisits(context: CommandContext | null, enabled: boolean, text: string, query: Omit<HistoryQuery, "text">): Visit[] {
+  const [result, setResult] = useState<{ text: string; visits: Visit[] }>({ text: "", visits: NO_VISITS })
   useEffect(() => {
     if (!context || !enabled) return
     let live = true
+    let request = 0
+    let unsubscribe: (() => void) | undefined
     const timer = setTimeout(() => {
-      searchHistory(text, query)
-        .then((found) => live && setVisits(found))
-        .catch((error: unknown) => console.error("[zencast] history", error))
+      try {
+        const history = historySearch()
+        const refresh = () => {
+          const id = ++request
+          void history.search({ ...query, text }).then((visits) => {
+            if (live && id === request) setResult({ text, visits })
+          }).catch((error: unknown) => console.error("[zencast] history", error))
+        }
+        unsubscribe = history.subscribe(refresh)
+        refresh()
+      } catch (error) {
+        console.error("[zencast] loading history search", error)
+      }
     }, text ? DEBOUNCE_MS : 0)
     return () => {
       live = false
       clearTimeout(timer)
+      unsubscribe?.()
     }
   }, [context, enabled, text, query])
-  return enabled ? visits : []
+  return enabled && result.text === text ? result.visits : NO_VISITS
 }
 
 /** Rows for the "!" scope. */
@@ -114,27 +142,30 @@ export function useHistory(context: CommandContext | null, enabled: boolean, tex
   }, [context, enabled, text, visits])
 }
 
-function matchItems(ctx: CommandContext, visits: Visit[]): { items: PaletteItem[]; urls: Set<string> } {
+function matchItems(ctx: CommandContext, visits: Visit[]): { items: PaletteItem[]; urls: Set<string>; visits: Visit[] } {
   const open = listTabs(ctx.win).map(tabUrl)
-  const groups = collapseVisits(visits, open).slice(0, ROOT_LIMIT)
+  const groups = collapseVisits(visits, open).slice(0, 5)
   const now = Date.now()
-  const items = groups.map(({ visit }) => ({
-    ...visitItem(ctx, visit, now),
-    scope: undefined,
-    section: WEB_AND_HISTORY,
-    accessory: relativeDay(visit.visited, now),
-    accessoryColor: "var(--faint)",
-  }))
+  const items = groups.map(({ visit }) => {
+    const item = visitItem(ctx, visit, now)
+    const days = differenceInCalendarDays(now, visit.visited)
+    return {
+      ...item,
+      scope: undefined,
+      section: WEB_AND_HISTORY,
+      accessory: days <= 0 ? item.accessory : days < 7 ? `${item.section}, ${format(visit.visited, "HH:mm")}` : item.section,
+      accessoryColor: "var(--faint)",
+    }
+  })
   const urls = new Set([...open.map(pageKey), ...groups.flatMap((group) => group.urls)])
-  return { items, urls }
+  return { items, urls, visits: groups.map(({ visit }) => visit) }
 }
 
 /**
  * The best matching pages from history for the root search, each marked with when it was last
- * visited. Pages open in a tab are left to the tab rows. `urls` lists every page found, so the
- * web results can skip them too.
+ * visited. Pages open in a tab are left to the tab rows. The web results also skip these visits.
  */
-export function useHistoryMatches(context: CommandContext | null, enabled: boolean, text: string): { items: PaletteItem[]; urls: Set<string> } {
+export function useHistoryMatches(context: CommandContext | null, enabled: boolean, text: string) {
   const visits = useVisits(context, enabled, text, ROOT_QUERY)
-  return useMemo(() => (context && visits.length ? matchItems(context, visits) : { items: [], urls: new Set<string>() }), [context, visits])
+  return useMemo(() => context ? matchItems(context, visits) : { items: [], urls: new Set<string>(), visits: NO_VISITS }, [context, visits])
 }

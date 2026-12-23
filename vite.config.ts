@@ -66,6 +66,7 @@ export default defineConfig(({ mode }) =>
         },
       }
     : {
+        base: "./",
         plugins: [react(), tailwindcss(), documentCss()],
         resolve: { alias },
         publicDir: resolve(import.meta.dirname, "mod"),
@@ -79,9 +80,14 @@ export default defineConfig(({ mode }) =>
           // ZENCAST_PROFILE=1 keeps names readable in Gecko profiles.
           rolldownOptions: { output: { minify: !process.env.ZENCAST_PROFILE } },
           lib: {
-            entry: resolve(import.meta.dirname, "src/main.ts"),
+            entry: {
+              "zencast.uc": resolve(import.meta.dirname, "src/main.ts"),
+              "history-search.sys": resolve(import.meta.dirname, "src/browser/history-search/service.ts"),
+              // Loaded in web content processes by the site extensions actor.
+              "site-extensions.sys": resolve(import.meta.dirname, "src/sites/runtime/child.ts"),
+            },
             formats: ["es"],
-            fileName: () => "zencast.uc.mjs",
+            fileName: (_format, entry) => `${entry}.mjs`,
             cssFileName: "palette",
           },
         },

@@ -1,6 +1,7 @@
 // Confirmations use Zen's own toast (the one behind "Copied current URL"). It only shows Fluent
 // messages, so a one-message Fluent file carries our text as an argument.
 
+import containerStyles from "./container-toast.css?raw"
 import type { Container } from "./containers"
 
 const SOURCE = "zencast"
@@ -16,7 +17,13 @@ export function registerToasts(win: Window): () => void {
   if (!registry.hasSource(SOURCE))
     registry.registerSources([new L10nFileSource(SOURCE, "app", ["en-US"], `${BASE}{locale}/`, {}, [`${BASE}en-US/${RESOURCE}`])])
   win.document.l10n.addResourceIds([RESOURCE])
-  return () => win.document.l10n.removeResourceIds([RESOURCE])
+  const style = win.document.createElementNS("http://www.w3.org/1999/xhtml", "style")
+  style.textContent = containerStyles
+  win.document.documentElement.appendChild(style)
+  return () => {
+    style.remove()
+    win.document.l10n.removeResourceIds([RESOURCE])
+  }
 }
 
 export interface ToastAction {

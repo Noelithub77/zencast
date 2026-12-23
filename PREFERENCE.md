@@ -68,7 +68,8 @@ Zencast is a project, not a product. Describe it as a project everywhere.
 
 - A full Raycast-style palette that can do everything in Zen, on Ctrl+K.
 - Ctrl+T opens the palette by default, replacing Zen's new tab. The owner reversed the earlier "off by default" on 2026-10-29, asking for Zencast to override Zen's Ctrl+T menu. The General setting "Open with Ctrl+T" turns it back to Zen's new tab.
-- **Web and history (2026-11-03).** The root search lists the best matching pages from Zen's live history (Places, most visited and recent first) in one "Web and history" section, history first, each marked with its relative day; the web results follow, and "Search settings for …" sits below both. A page open in a tab or found in both lists shows once.
+- **Web and history (2026-11-03, updated 2026-11-18).** The root search lists the best matches from Zen's live history (Places, most visited and recent first) in one "Web and history" section. Matching URLs with the same title and hostname share one row, which opens the newest matching visit and shows when it happened. The `!` view also groups repeated pages as of December 14. Web results follow history, and "Search settings for …" sits below both. A page open in a tab or found in both lists shows once.
+- **Fuzzy history (2026-11-18).** Search the title, URL, hostname, and descriptions and site names saved by Zen. Match typos while keeping the typed query as entered. MiniSearch runs locally in one background worker shared by the browser windows.
 - **Pinned URL wording (2026-11-03).** The command reads "Set pinned URL to current URL"; "this page" still finds it.
 - **Sites keep their own keys (2026-10-31).** Only Ctrl+T overrides what a page does. Every other Zencast key goes to the page first and runs only when the page leaves it unused, so Ctrl+K on GitHub or Slack is theirs. Keys Firefox never gives pages (Ctrl+T, Ctrl+W, Ctrl+N, Ctrl+Q, Ctrl+Shift+W, Ctrl+Shift+P, F11) still reach Zencast first, as do pages whose shortcuts the user blocked.
 - **Per-site keys (2026-11-03).** A page can use a key without cancelling it (Ctrl+/ on some sites), which the browser cannot see, so the owner picks per site which Zencast keys the site keeps: "Choose keys this site keeps" in the palette lists every Zencast key a page could get, and Enter toggles it between Site and Zencast. The choice is remembered per bare host. A "Site keys" page in settings shows every site with its kept keys as chips, removable, with a + to add one. Keys Firefox never gives pages are not offered.
@@ -124,6 +125,20 @@ Zencast is a project, not a product. Describe it as a project everywhere.
 - **Draft kept (2026-10-28).** When the palette closes before anything runs, the next open brings back what was typed, selected so typing replaces it. Running anything, or clearing with Esc, starts the next open empty.
 - **Prefixes (2026-10-28).** Like a chat box's "@ files, $ skills, / commands": a first character narrows the search. The owner left the set to the agent: `@` tabs, `/` commands, `#` bookmarks, `$` settings, `*` mods (every Sine mod, toggled with Enter), `!` history (asked for by the owner on 2026-10-31: recently closed tabs first, then every visited page grouped by relative day, "Today", "Yesterday", "2 days ago", "Last week", "Last month"). The placeholder lists them; the prefix becomes a chip that Backspace removes.
 - Best fuzzy search for speed and typo tolerance.
+
+### Site extensions (2026-11-19)
+
+- Per-site customisation, called site extensions. The first built-in brings back the old ChatGPT feature: in chats, Shift+Up/Down moves to the user prompt above or below.
+- No menu in the bar. Ctrl+T shows a "This site" section with the current site's extensions, on or off; Enter toggles one. A "Site extensions" settings tab lists them.
+- Authoring goes all in: built-in code plus custom CSS and JS per site in settings, with full browser power.
+- A robust, wide and extensible plugin system: any site, eventually anything an add-on can do and more (storage and so on). Build only what the prompt navigator needs now, but keep the foundation open (`SiteApi` grows by namespace).
+- Prompt navigator:
+  - Shift+Up/Down always jump, even while typing in ChatGPT's box, and the scroll glides smoothly with a soft glow on the landed prompt.
+  - A rail of ticks on the right lists every user prompt, with a hover preview, like ChatGPT's own; it lights up and animates on Shift+Up/Down too. Everything transitions smoothly.
+  - Shift+Left expands the rail into a calm list showing only the start of each prompt; Shift+Left again or Shift+Right collapses it. They toggle only when the chat box is empty or focus is elsewhere, so with text typed they still select text.
+  - Every prompt is listed, not only the ones ChatGPT has rendered (it virtualizes long chats). The rail starts from the prompts on screen and a cache for the browser session, and fills from ChatGPT's own conversation API in the background. Prompts the API holds but the page never shows are left out.
+- Copy chat: Ctrl+Alt+C copies the open ChatGPT chat, every prompt and final answer, as Markdown. Its images are saved under `Downloads/Zencast/<chat title>` and linked by path, and each is put on the clipboard before the text, so Windows' clipboard history (Win+V) offers them while a paste gives the text.
+- Live testing (2026-11-19): agents test site extensions against real sites signed in as the owner, in the throwaway headless profile, plus local captures of real pages. The owner allowed copying all their cookies for this. Captures stay out of git, in `fixtures/real/`.
 
 ### Keys (the owner's current personal setup)
 
@@ -184,6 +199,7 @@ Use Zen's native toast, the one that says "URL copied" on Ctrl+Shift+C, for mess
   - 2026-12-06 **[chosen]**: use benchmark p95 ceilings of 50 ms for opening, 25 ms for typing and 4 ms for search, while keeping zero-sample metrics as failures. Faster timings remain the goal; these ceilings allow modest timing variation.
 - Provide an `ops` entry point so agents can build, install, test, benchmark, record media, release and deploy without one-off scripts.
 - Never test against the owner's running Zen or real profile; tests use a throwaway headless profile.
+- **Refuse stale builds (2026-11-19).** Headless `ops` commands (`e2e`, `eval`, `bench`, `media`) refuse to run when a source file changed after the last build, rather than silently testing old code.
 - **Keep the owner's Zen current (2026-10-28).** After every finished change, install the build into the owner's profile with `pnpm ops install` (dry run first), without asking. Never restart their Zen; a restart loads the new build.
 - **Distribution:**
   - one-line setup (`curl | bash` and a PowerShell twin) that checks for Sine and installs it if needed;

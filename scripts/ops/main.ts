@@ -1,13 +1,15 @@
 // Operator entry point: `pnpm ops <command>`. Run `pnpm ops --help` for commands.
 import { spawnSync } from "node:child_process"
-import { existsSync, readdirSync, readFileSync } from "node:fs"
-import { cp, rm } from "node:fs/promises"
-import { join, resolve } from "node:path"
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs"
+import { cp, mkdir, rm, writeFile } from "node:fs/promises"
+import { dirname, join, resolve } from "node:path"
 import { parseArgs } from "node:util"
 
 import { captureScreens, runBench, runScenarios } from "./e2e.ts"
 import { captureLooks } from "./look.ts"
 import { captureMedia } from "./media.ts"
+import { runInPage } from "./page.ts"
+import { runPnpm } from "./pnpm.ts"
 import { defaultProfile, isRunning, MOD_ID, modsDir, readMods, readPref, writeMods, type ModEntry } from "./profile.ts"
 import { bumpSource, isBump, publish, RELEASE_BRANCH, REPO_URL } from "./release.ts"
 import { buildSite, deploySite } from "./site.ts"
@@ -25,6 +27,7 @@ Commands
   e2e                Run end-to-end checks in an isolated headless Zen
   bench              Measure open, search and keystroke latency in an isolated headless Zen
   eval <js>          Run chrome-privileged JS in an isolated headless Zen and print what it returns
+  page <url> [js]    Run JS inside a web page in an isolated headless Zen and print what it returns
   media [dir]        Record the README's GIFs and screenshots in an isolated headless Zen (default docs/media)
   look [css…]        Screenshot Zen restyled by each stylesheet, in an isolated headless Zen (default src/looks/*.css)
   release            Build and publish the mod to the release branch, which Sine installs and updates from
@@ -33,13 +36,17 @@ Commands
 
 Options
   --profile <dir>    Zen profile directory (default: the profile Zen opens by default)
+  --zen-bin <file>   Executable for headless Zen (default: discover the local install)
   --dry-run          install, release, deploy: report what would change without writing or pushing
   --screenshots <dir>  e2e: also save screenshots of the palette and settings page
   --tabs <n>         bench: lazy tabs to open first (default 300)
   --opens <n>        bench: palette opens to measure (default 40)
-  --file <path>      eval: read the JS from a file instead of the argument
-  --out <dir>        look: where to write the screenshots (default docs/media/looks)
+  --file <path>      eval, page: read the JS from a file instead of the argument
+  --out <path>       look: where to write the screenshots (default docs/media/looks); page: write the result to this file (a string as is)
+  --timeout <s>      eval, page: seconds the script may run (default 60)
   --keep             e2e, bench, eval, media, look: keep the temporary profile for inspection
+  --signed-in        page, eval and the other headless commands: copy your cookies and containers into the
+                     temporary profile, to test live sites signed in
   --video            media: record 1920x1080 MP4 clips for films instead of the README's GIFs
   --bump <part>      release: raise the version first (patch, minor or major), commit and tag it
   --json             Print one JSON result on stdout; progress goes to stderr
@@ -48,10 +55,13 @@ Options
 Effects
   install writes <profile>/chrome/sine-mods/zencast and the zencast entry in mods.json.
   It never changes prefs. Restart Zen afterwards; Sine rebuilds chrome.css at startup.
-  e2e, bench, eval, media and look copy Sine from the profile into a temporary profile and never touch
+  e2e, bench, eval, page, media and look copy Sine from the profile into a temporary profile and never touch
   the original. They need a current build (pnpm ops build). media loads real sites and needs ffmpeg.
   eval runs its JS as an async function body in the browser window, with gBrowser, Zen's managers,
   Services and the test helpers (until, sleep, press); return a JSON-serialisable value.
+  page runs its JS inside the page once it has loaded, as a custom site extension: window, document
+  and site are the page's, with full privileges and the same helpers (press sends real key events).
+  Built-in site extensions stay on. Real-data captures go to fixtures/real/, which git ignores.
   release needs a clean tree. It replaces the release branch with the build, stamps updatedAt in
   theme.json so Sine updates installed copies on their next start, and pushes the branch, plus the
   version commit and tag with --bump.
@@ -62,11 +72,12 @@ Examples
   pnpm ops build
   pnpm ops install --dry-run --json
   pnpm --silent ops doctor --json
-  pnpm ops e2e --screenshots /tmp/zencast-shots
+  pnpm ops e2e --screenshots dist/zencast-shots
   pnpm --silent ops bench --json
   pnpm ops eval "return gZenWorkspaces.getWorkspaces().map((w) => w.name)"
+  pnpm --silent ops page --signed-in https://chatgpt.com/ "return document.title" --json
   pnpm ops media
-  pnpm ops look src/looks/candy.css --out /tmp/looks
+  pnpm ops look src/looks/candy.css --out dist/looks
   pnpm ops release --bump patch
   pnpm --silent ops deploy --json`
 
@@ -74,14 +85,17 @@ const { values, positionals } = parseArgs({
   allowPositionals: true,
   options: {
     profile: { type: "string" },
+    "zen-bin": { type: "string" },
     "dry-run": { type: "boolean", default: false },
     screenshots: { type: "string" },
     tabs: { type: "string", default: "300" },
     opens: { type: "string", default: "40" },
     keep: { type: "boolean", default: false },
+    "signed-in": { type: "boolean", default: false },
     bump: { type: "string" },
     file: { type: "string" },
     out: { type: "string" },
+    timeout: { type: "string", default: "60" },
     video: { type: "boolean", default: false },
     json: { type: "boolean", default: false },
     help: { type: "boolean", short: "h", default: false },
@@ -110,13 +124,12 @@ function readTheme(dir: string): ModEntry | null {
 
 function runBuild(): boolean {
   log("Building…")
-  // pnpm's own output stays on stderr so --json keeps stdout clean.
-  return spawnSync("pnpm", ["-s", "build"], { cwd: ROOT, stdio: ["ignore", 2, 2] }).status === 0
+  return runPnpm(ROOT, ["-s", "build"])
 }
 
 function build() {
   const ok = runBuild()
-  const files = ["zencast.uc.mjs", "palette.css", "document.css", "settings/index.html"].map((file) => {
+  const files = ["zencast.uc.mjs", "history-search.sys.mjs", "site-extensions.sys.mjs", "site-extensions-parent.sys.mjs", "palette.css", "document.css", "settings/index.html"].map((file) => {
     const path = join(DIST, file)
     return { file, bytes: existsSync(path) ? readFileSync(path).byteLength : null }
   })
@@ -207,7 +220,8 @@ async function doctor() {
   const palette = mods["zen-command-palette"]
   if (palette?.enabled) add("conflicts", "warn", "Zen Command Palette is enabled; Zencast takes Ctrl+K first")
 
-  add("zen", isRunning(profile) ? "warn" : "pass", isRunning(profile) ? "running; restart after installing" : "not running")
+  const running = isRunning(profile)
+  add("zen", running ? "warn" : "pass", running ? "running; restart after installing" : "not running")
 
   const ok = checks.every((check) => check.status !== "fail")
   const mark = { pass: "✓", warn: "!", fail: "✗" }
@@ -223,11 +237,25 @@ function count(name: "tabs" | "opens"): number {
   return value
 }
 
+/** A source file changed since the build, if any: headless runs would test stale code. Looks are read live by `look`. */
+function newerThanBuild(): string | null {
+  const built = statSync(join(DIST, "zencast.uc.mjs"), { throwIfNoEntry: false })?.mtimeMs ?? 0
+  for (const dir of ["src", "mod"]) {
+    for (const file of readdirSync(join(ROOT, dir), { recursive: true, encoding: "utf8" })) {
+      if (!file.startsWith(join("looks")) && statSync(join(ROOT, dir, file)).mtimeMs > built) return join(dir, file)
+    }
+  }
+  return null
+}
+
 /** Runs work against a fresh headless Zen and always shuts it down. */
 async function withZen<T>(work: (zen: Zen) => Promise<T>, size?: { width: number; height: number }): Promise<T> {
   if (!readTheme(DIST)) throw new Error("dist/zencast is missing; run pnpm ops build")
+  const stale = newerThanBuild()
+  if (stale) throw new Error(`${stale} changed after the last build; run pnpm ops build`)
   log("Starting headless Zen…")
-  const zen = await launchZen({ sourceProfile: profileDir(), dist: DIST, ...size })
+  if (values["signed-in"]) log("Copying your cookies and containers into the temporary profile")
+  const zen = await launchZen({ sourceProfile: profileDir(), dist: DIST, bin: values["zen-bin"], signedIn: values["signed-in"], ...size })
   try {
     return await work(zen)
   } finally {
@@ -276,11 +304,21 @@ async function bench() {
   )
 }
 
+/** eval and page: how long the script may run. */
+function scriptTimeoutMs(): number {
+  const seconds = Number(values.timeout)
+  if (!Number.isFinite(seconds) || seconds < 10) throw new Error("--timeout must be at least 10 seconds")
+  return seconds * 1000
+}
+
+const scriptEnvironment = () => `headless Zen, temporary profile${values["signed-in"] ? ", your cookies" : ""}`
+
 async function evaluate() {
   const code = values.file ? readFileSync(resolve(values.file), "utf8") : positionals[1]
   if (!code) throw new Error("eval needs JS as an argument or --file <path>")
-  const value = await withZen((zen) => zen.run(code))
-  finish({ ok: true, command: "eval", environment: "headless Zen, temporary profile", value }, JSON.stringify(value, null, 2) ?? "undefined")
+  const timeoutMs = scriptTimeoutMs()
+  const value = await withZen((zen) => zen.run(code, timeoutMs))
+  finish({ ok: true, command: "eval", environment: scriptEnvironment(), value }, JSON.stringify(value, null, 2) ?? "undefined")
 }
 
 async function media() {
@@ -338,20 +376,42 @@ async function deploy() {
   finish({ command: "deploy", ...result }, text)
 }
 
+async function page() {
+  const url = positionals[1]
+  if (!url || !/^https?:\/\//.test(url)) throw new Error("page needs an http(s) URL")
+  const code = values.file ? readFileSync(resolve(values.file), "utf8") : (positionals[2] ?? "return document.title")
+  const timeoutMs = scriptTimeoutMs()
+  const value = await withZen((zen) => runInPage(zen, { url, code, timeoutMs }))
+  const environment = scriptEnvironment()
+  if (values.out) {
+    const file = resolve(values.out)
+    await mkdir(dirname(file), { recursive: true })
+    await writeFile(file, typeof value === "string" ? value : JSON.stringify(value, null, 2))
+    return finish({ ok: true, command: "page", environment, url, file }, file)
+  }
+  finish({ ok: true, command: "page", environment, url, value }, JSON.stringify(value, null, 2) ?? "undefined")
+}
+
 const command = positionals[0]
-if (values.help || !command) console.log(HELP)
-else if (command === "build") build()
-else if (command === "install") await install()
-else if (command === "doctor") await doctor()
-else if (command === "e2e") await e2e()
-else if (command === "bench") await bench()
-else if (command === "eval") await evaluate()
-else if (command === "media") await media()
-else if (command === "look") await look()
-else if (command === "release") await release()
-else if (command === "site") site()
-else if (command === "deploy") await deploy()
-else {
-  console.error(`Unknown command: ${command}\n\n${HELP}`)
-  process.exitCode = 2
+try {
+  if (values.help || !command) console.log(HELP)
+  else if (command === "build") build()
+  else if (command === "install") await install()
+  else if (command === "doctor") await doctor()
+  else if (command === "e2e") await e2e()
+  else if (command === "bench") await bench()
+  else if (command === "eval") await evaluate()
+  else if (command === "page") await page()
+  else if (command === "media") await media()
+  else if (command === "look") await look()
+  else if (command === "release") await release()
+  else if (command === "site") site()
+  else if (command === "deploy") await deploy()
+  else {
+    console.error(`Unknown command: ${command}\n\n${HELP}`)
+    process.exitCode = 2
+  }
+} catch (error) {
+  const message = error instanceof Error ? error.message : String(error)
+  finish({ ok: false, command, error: message }, message)
 }

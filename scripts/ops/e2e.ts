@@ -39,6 +39,13 @@ const PLACES = String.raw`const { PlacesUtils } = ChromeUtils.importESModule("re
 
 // A dev server the runner starts on a free port, written into scenario bodies in place of this token.
 const LOCAL_PORT = "__LOCAL_PORT__"
+// The fixture chat's id, in the path the prompt navigator reads it from.
+const CHAT_ID = "00000000-0000-4000-8000-000000000001"
+// A second chat whose API answers 429, as ChatGPT does when rate-limited.
+const OTHER_CHAT_ID = "00000000-0000-4000-8000-000000000002"
+// A chat with the kinds of messages ChatGPT stores around its prompts and answers, for copying.
+const COPY_CHAT_ID = "00000000-0000-4000-8000-000000000003"
+const NUMBAT_PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64")
 
 const SCENARIOS: Scenario[] = [
   {
@@ -543,6 +550,12 @@ const SCENARIOS: Scenario[] = [
       const moved = await until(() => gBrowser.tabs.find((t) => t.linkedBrowser?.currentURI?.spec === url && t.userContextId === first.userContextId), 3000).catch(() => null)
       const replaced = !tab.isConnected
       const toast = await until(() => toastText().includes("Moved to " + firstName) && toastText(), 3000).catch(() => "")
+      // Zen normally places both messages at the same coordinates.
+      await gZenUIManager.showToast("zencast-toast", { l10nArgs: { text: "Background tab opened!" } })
+      const bounds = id => document.querySelector('.zen-toast label[data-l10n-id="' + id + '"]')?.closest(".zen-toast")?.getBoundingClientRect()
+      const move = bounds("zencast-container-toast")
+      const other = bounds("zencast-toast")
+      const stacked = move?.width > 0 && move.bottom < other?.top && innerWidth - move.right < 32
       let stayed = false
       let missingPassed = false
       if (moved) {
@@ -561,8 +574,8 @@ const SCENARIOS: Scenario[] = [
         gBrowser.removeTab(moved)
       }
       return {
-        ok: !!moved && replaced && Boolean(toast) && stayed && missingPassed,
-        detail: "moved=" + !!moved + " replaced=" + replaced + " toast=" + JSON.stringify(toast) + " stayed=" + stayed + " missingPassed=" + missingPassed,
+        ok: !!moved && replaced && Boolean(toast) && stacked && stayed && missingPassed,
+        detail: "moved=" + !!moved + " replaced=" + replaced + " toast=" + JSON.stringify(toast) + " stacked=" + stacked + " stayed=" + stayed + " missingPassed=" + missingPassed,
       }`,
   },
   {
@@ -664,8 +677,17 @@ const SCENARIOS: Scenario[] = [
     name: "ctrl+, opens Zen's settings",
     body: String.raw`${READY}
       press("ctrl+,", document.documentElement)
-      const url = await until(() => gBrowser.selectedBrowser.currentURI.spec.startsWith("about:preferences") && gBrowser.selectedBrowser.currentURI.spec)
-      gBrowser.removeTab(gBrowser.selectedTab)
+      // Newer Zen opens a separate settings window. Close it so later scenarios regain focus.
+      const settings = await until(() => (typeof ZenSettings !== "undefined" && ZenSettings.window) ||
+        (gBrowser.selectedBrowser.currentURI.spec.startsWith("about:preferences") && gBrowser.selectedBrowser))
+      if (settings === gBrowser.selectedBrowser) {
+        const url = settings.currentURI.spec
+        gBrowser.removeTab(gBrowser.selectedTab)
+        return { ok: true, detail: url }
+      }
+      const url = await until(() => settings.location.href === ZenSettings.windowURL && settings.location.href)
+      settings.close()
+      await until(() => settings.closed)
       return { ok: true, detail: url }`,
   },
   {
@@ -877,28 +899,78 @@ const SCENARIOS: Scenario[] = [
       }`,
   },
   {
-    name: "the root search lists live history under web and history, above the settings search",
+    name: "root search groups history URLs with the same title and host around the newest visit",
     body: String.raw`${READY}
       const { PlacesUtils } = ChromeUtils.importESModule("resource://gre/modules/PlacesUtils.sys.mjs")
-      const url = "https://zenquoll.example/notes"
-      await PlacesUtils.history.insert({ url, title: "Zenquoll notes", visits: [{ date: new Date(Date.now() - 86_400_000) }] })
+      const yesterday = new Date()
+      yesterday.setDate(yesterday.getDate() - 1)
+      yesterday.setHours(14, 23, 0, 0)
+      const pages = [
+        ...Array.from({ length: 5 }, (_, i) => ({
+          url: "https://zenquoll.example/older-" + i,
+          title: "Zenquoll notes",
+          visits: Array.from({ length: 4 }, (_, j) => ({ date: new Date(yesterday.getTime() - (i + j + 1) * 86_400_000) })),
+        })),
+        { url: "https://www.zenquoll.example/latest", title: "Zenquoll notes", visits: [{ date: yesterday }] },
+        { url: "https://other.example/notes", title: "Zenquoll notes", visits: [{ date: yesterday }] },
+        { url: "https://zenquoll.example/guide", title: "Zenquoll guide", visits: [{ date: yesterday }] },
+      ]
+      await PlacesUtils.history.insertMany(pages)
       const headings = () => [...shadow().querySelectorAll("[cmdk-group-heading]:not([hidden])")].map((h) => h.textContent)
+      const notes = () => resultTitles().filter((title) => title.includes("Zenquoll notes"))
       try {
         press("ctrl+k", document.documentElement)
         await until(paletteOpen)
         typeQuery("zenquoll")
-        const row = await until(() => [...shadow().querySelectorAll("[cmdk-item]")].find((item) => item.textContent.includes("Zenquoll notes")), 3000).catch(() => null)
+        await until(() => resultTitles().some((title) => title.includes("Zenquoll guide")), 3000)
         const order = headings()
         const merged = order.indexOf("Web and history")
         const settings = order.indexOf("Settings")
-        const marked = !!row && row.textContent.includes("Yesterday")
+        const rows = notes()
+        const newest = rows.find((title) => title.includes("zenquoll.example"))
         return {
-          ok: !!row && marked && merged >= 0 && settings > merged && !order.includes("Web"),
-          detail: (row ? "history row " + (marked ? "marked Yesterday" : "unmarked") : "no history row") + "; sections: " + order.join(", "),
+          ok: rows.length === 2 && newest?.includes("Yesterday, 14:23") && rows.some((title) => title.includes("other.example")) && merged >= 0 && settings > merged,
+          detail: rows.join(" | ") + "; sections: " + order.join(", "),
         }
       } finally {
         await dismiss().catch(() => {})
+        await PlacesUtils.history.remove(pages.map(({ url }) => url))
+      }`,
+  },
+  {
+    name: "history finds misspelled titles and metadata, preserves the input, and removes deleted visits",
+    body: String.raw`${READY}
+      const { PlacesUtils } = ChromeUtils.importESModule("resource://gre/modules/PlacesUtils.sys.mjs")
+      const url = "https://melville.health.workers.example/appointments/cinnabar"
+      const sibling = "https://melville.health.workers.example/appointments/ochre"
+      const title = "Melville Street Clinic"
+      const rows = () => resultTitles().filter((row) => row.startsWith(title))
+      const input = () => shadow().querySelector("[cmdk-input]")
+      try {
+        await PlacesUtils.history.insertMany([url, sibling].map((url) => ({ url, title, visits: [{ date: new Date() }] })))
+        press("ctrl+k", document.documentElement)
+        await until(paletteOpen)
+        const query = "mlvile worker"
+        typeQuery(query)
+        await until(() => rows().length === 1, 3000)
+        const kept = input().value === query
+        typeQuery("")
+        await frame()
+        typeQuery("!mlvile worker")
+        await until(() => rows().length === 1, 3000)
+        await PlacesUtils.history.update({ url, description: "Quarantine nutrition appointments", siteName: "Aster relay" })
+        typeQuery("quaratine nutrtion")
+        await until(() => rows().length === 1, 3000)
+        typeQuery("aster cynabar")
+        await until(() => rows().length === 1, 3000)
         await PlacesUtils.history.remove(url)
+        await until(() => rows().length === 0, 3000)
+        typeQuery("mlvile worker")
+        await until(() => rows().length === 1, 3000)
+        return { ok: kept, detail: "Grouped root and History results, description and site-name matches, and live removal" }
+      } finally {
+        await dismiss().catch(() => {})
+        await PlacesUtils.history.remove([url, sibling])
       }`,
   },
   {
@@ -1492,7 +1564,7 @@ const SCENARIOS: Scenario[] = [
       const tabsTab = tabs.find((tab) => tab.textContent.trim() === "Tabs")
       tabsTab.focus()
       const vertical = await until(() => [...doc.querySelectorAll("[role=tabpanel] [role=switch]")].some((s) => s.getAttribute("aria-label") === "Vertical tabs"), 2000).catch(() => false)
-      const ok = nav.length === 6 && columns === spaces && icon.includes("logo") && tabs.length === 8 && vertical
+      const ok = new Set([...doc.querySelectorAll("nav a")].map((link) => link.hash)).size === nav.length && nav.includes("Site keys") && nav.includes("Site extensions") && columns === spaces && icon.includes("logo") && tabs.length === 8 && vertical
       return { ok, detail: nav.join(", ") + "; " + columns + " space columns; favicon " + (icon.split("/").pop() || "missing") + "; settings tabs " + tabs.map((t) => t.textContent.trim()).join(" ") + (vertical ? "; Vertical tabs under Tabs" : "") }`,
   },
   {
@@ -2023,6 +2095,175 @@ const SCENARIOS: Scenario[] = [
       }`,
   },
   {
+    name: "a custom site extension runs its JS with the site API, leads the palette on its site and stops when turned off there",
+    body: String.raw`${READY}
+      const CONFIG = "zencast.config"
+      const probe = {
+        id: "kiwi-probe",
+        title: "Kiwi probe",
+        matches: ["127.0.0.1"],
+        css: "body { color: rgb(1, 2, 3) }",
+        js: "document.title = 'probe ' + typeof site.keys + ' ' + typeof ChromeUtils + ' ' + getComputedStyle(document.body).color; site.onCleanup(() => { document.title = 'stopped' })",
+        on: true,
+      }
+      try {
+        Services.prefs.setStringPref(CONFIG, JSON.stringify({ version: 1, sites: { off: [], custom: [probe] } }))
+        const tab = newTab("http://127.0.0.1:${LOCAL_PORT}/")
+        const title = () => tab.linkedBrowser.contentTitle
+        const ran = await until(() => title().startsWith("probe") && title(), 10000).catch(() => title())
+        gBrowser.selectedBrowser.focus()
+        press("ctrl+k", document.documentElement)
+        await until(paletteOpen)
+        const first = await until(() => resultTitles()[0], 3000).catch(() => "")
+        press("enter")
+        const stopped = await until(() => title() === "stopped", 3000).catch(() => false)
+        const off = JSON.parse(Services.prefs.getStringPref(CONFIG)).sites.custom[0].on === false
+        await dismiss()
+        gBrowser.removeTab(tab)
+        return {
+          ok: ran === "probe function object rgb(1, 2, 3)" && first.startsWith("Kiwi probe") && stopped && off,
+          detail: "ran: " + ran + " | first row: " + first + " | " + (stopped ? "stopped" : "still running") + (off ? ", saved off" : ""),
+        }
+      } finally {
+        Services.prefs.clearUserPref(CONFIG)
+      }`,
+  },
+  {
+    name: "chatgpt prompt navigator lists every prompt from the API, jumps on Shift+Up/Down to rendered and unrendered ones, and opens its list on Shift+Left",
+    body: String.raw`${READY}
+      // The test profile resolves chatgpt.com to the local server, over plain http.
+      const PREFS = { "network.dns.localDomains": "chatgpt.com", "network.stricttransportsecurity.preloadlist": false, "dom.security.https_first": false, "dom.security.https_first_schemeless": false }
+      for (const [name, value] of Object.entries(PREFS)) typeof value === "string" ? Services.prefs.setStringPref(name, value) : Services.prefs.setBoolPref(name, value)
+      const arrow = (name) => {
+        const tip = Cc["@mozilla.org/text-input-processor;1"].createInstance(Ci.nsITextInputProcessor)
+        tip.beginInputTransactionForTests(window)
+        const shift = new KeyboardEvent("", { key: "Shift", code: "ShiftLeft", keyCode: 16 })
+        const key = new KeyboardEvent("", { key: "Arrow" + name, code: "Arrow" + name, keyCode: { Left: 37, Up: 38, Right: 39, Down: 40 }[name] })
+        tip.keydown(shift)
+        tip.keydown(key)
+        tip.keyup(key)
+        tip.keyup(shift)
+      }
+      const tab = newTab("http://chatgpt.com:${LOCAL_PORT}/c/${CHAT_ID}")
+      const state = () => {
+        try {
+          return JSON.parse(tab.linkedBrowser.contentTitle)
+        } catch {
+          return null
+        }
+      }
+      // A prompt's top lands 16px under the 52px header: prompt i at 900i - 16, and prompt 5 right after
+      // prompt 4's short turn at 3756. Just after the first landing, 1000px of older turns load above,
+      // so every top after it is 1000 lower.
+      const settled = (top) => until(() => Math.abs((state()?.top ?? -1) - top) <= 2 && state(), 4000).catch(() => state())
+      try {
+        // Opened at the end, the API's six prompts show; the one after the end doesn't. The rail comes
+        // back after the page drops it.
+        const ready = await until(() => state()?.dropped && state().rows === 6 && state(), 10000).catch(() => state())
+        gBrowser.selectedBrowser.focus()
+        await sleep(200)
+        arrow("Up")
+        const one = await settled(4756)
+        arrow("Up")
+        const two = await settled(4584)
+        const landed = await until(() => state()?.landed, 2000).catch(() => false)
+        // Prompt 5 starts just below the landed prompt 4; Up still moves on to prompt 3.
+        arrow("Up")
+        const three = await settled(3684)
+        arrow("Down")
+        const back = await settled(4584)
+        // Three quick presses chain to prompt 1, which isn't rendered when the glide starts.
+        for (let i = 0; i < 3; i++) {
+          arrow("Up")
+          await sleep(30)
+        }
+        const far = await settled(1884)
+        const farLanded = await until(() => state()?.landed, 2000).catch(() => false)
+        arrow("Left")
+        const opened = await until(() => state()?.open && state(), 2000).catch(() => state())
+        arrow("Right")
+        const closed = await until(() => state() && !state().open, 2000).catch(() => false)
+        // Switching chats keeps none of the last chat's prompts, though the page still shows them for
+        // a moment and the new chat's API fails.
+        const other = newTab("http://chatgpt.com:${LOCAL_PORT}/c/${CHAT_ID}?switch")
+        const otherState = () => {
+          try {
+            return JSON.parse(other.linkedBrowser.contentTitle)
+          } catch {
+            return null
+          }
+        }
+        const switched = await until(() => otherState()?.rows === 1 && otherState(), 6000).catch(() => otherState())
+        await sleep(600)
+        const after = otherState()
+        gBrowser.removeTab(other)
+        const clean = switched?.rows === 1 && after?.rows === 1 && after.label === "Another chat"
+        Services.prefs.setStringPref("zencast.config", JSON.stringify({ version: 1, sites: { off: ["chatgpt.prompts"], custom: [] } }))
+        const removed = await until(() => state()?.rows === -1, 3000).catch(() => false)
+        return {
+          ok: ready?.rows === 6 && ready.rendered < 6 && ready.active === 5 && one?.active === 5 && two?.active === 4 && landed && Math.abs(three?.top - 3684) <= 2 && three.active === 3 && Math.abs(back?.top - 4584) <= 2 && back.active === 4 && Math.abs(far?.top - 1884) <= 2 && far?.active === 1 && far.rows === 6 && farLanded && opened?.open && ready.label.endsWith("…") && closed && clean && removed && ready.imageLabel === "Image",
+          detail: "rows " + ready?.rows + " with " + ready?.rendered + " rendered, active " + ready?.active + " (" + ready?.label + "), image prompt " + ready?.imageLabel + " | tops " + [one?.top, two?.top, three?.top, back?.top, far?.top].join(" → ") + " active " + [one?.active, two?.active, three?.active, back?.active, far?.active].join(",") + (farLanded ? " | landed far" : " | far not landed")
+            + (landed ? " | landed" : " | no landing") + " | list " + (opened?.open ? "opened" : "stayed shut") + (closed ? ", closed" : ", stuck open") + " | after a switch rows " + switched?.rows + "→" + after?.rows + " (" + after?.label + ")" + (removed ? " | removed when off" : " | still shown when off"),
+        }
+      } finally {
+        gBrowser.removeTab(tab)
+        Services.prefs.clearUserPref("zencast.config")
+        for (const name of Object.keys(PREFS)) Services.prefs.clearUserPref(name)
+      }`,
+  },
+  {
+    name: "ctrl+alt+c on ChatGPT copies every prompt and answer as Markdown, without thinking and tools, and leaves the clipboard alone when ChatGPT refuses",
+    body: String.raw`${READY}
+      const PREFS = { "network.dns.localDomains": "chatgpt.com", "network.stricttransportsecurity.preloadlist": false, "dom.security.https_first": false, "dom.security.https_first_schemeless": false }
+      for (const [name, value] of Object.entries(PREFS)) typeof value === "string" ? Services.prefs.setStringPref(name, value) : Services.prefs.setBoolPref(name, value)
+      const chord = () => {
+        const tip = Cc["@mozilla.org/text-input-processor;1"].createInstance(Ci.nsITextInputProcessor)
+        tip.beginInputTransactionForTests(window)
+        const keys = [["Control", "ControlLeft", 17], ["Alt", "AltLeft", 18], ["c", "KeyC", 67]].map(([key, code, keyCode]) => new KeyboardEvent("", { key, code, keyCode }))
+        for (const key of keys) tip.keydown(key)
+        for (const key of keys.reverse()) tip.keyup(key)
+      }
+      const clip = () => navigator.clipboard.readText().catch((e) => "unreadable: " + e)
+      const opened = []
+      const open = async (id) => {
+        const tab = newTab("http://chatgpt.com:${LOCAL_PORT}/c/" + id)
+        opened.push(tab)
+        await until(() => tab.linkedBrowser.contentTitle === "Kiwi dev server", 8000)
+        gBrowser.selectedBrowser.focus()
+        await sleep(300)
+      }
+      try {
+        await open("${COPY_CHAT_ID}")
+        chord()
+        const pasteable = await until(() => Services.clipboard.hasDataMatchingFlavors(["application/x-moz-nativeimage", "image/png"], Services.clipboard.kGlobalClipboard), 5000).catch(() => false)
+        const done = await until(() => toastText().includes("Copied chat") && toastText(), 5000).catch(() => toastText())
+        const text = await clip()
+        const path = /\(<(.+)>\)/.exec(text)?.[1] ?? ""
+        const inDownloads = path.startsWith(Services.prefs.getStringPref("browser.download.dir").replaceAll("\\", "/")) && path.endsWith("/Zencast/Numbats/01 numbat.png")
+        const bytes = await IOUtils.read(path.replaceAll("/", Services.appinfo.OS === "WINNT" ? "\\" : "/")).then((data) => data.length).catch((e) => String(e))
+        await open("${OTHER_CHAT_ID}")
+        chord()
+        const refused = await until(() => toastText().includes("limiting") && toastText(), 5000).catch(() => toastText())
+        const kept = (await clip()) === text
+        const expected = ${JSON.stringify(
+          [
+            "# Numbats",
+            "## You\n\n![numbat.jpg](<IMAGE>)\n\nWhat is this?\n\nLine two",
+            "## ChatGPT\n\nA numbat ([Zoo](https://zoo.example/numbat)), also seen in Perth. Eats termites ([Park](https://park.example/)).\n\nDiet\n\n| food | Share |\n| --- | ---: |\n| Termites | 95% |\n\n```html\n<card>{kept}</card>\n```",
+            "## You\n\nThanks",
+            "## ChatGPT\n\nAny time.",
+          ].join("\n\n---\n\n") + "\n",
+        )}
+        return {
+          ok: text === expected.replace("IMAGE", path) && inDownloads && bytes === ${NUMBAT_PNG.length} && pasteable && done.includes("2 prompts, 1 image") && refused.includes("limiting") && kept,
+          detail: "toast: " + done + " | " + (text === expected.replace("IMAGE", path) ? "exact copy" : JSON.stringify(text)) + " | image " + bytes + " bytes at " + path + (pasteable ? ", on the clipboard first" : ", never on the clipboard") + " | refused: " + refused + (kept ? ", clipboard kept" : ", clipboard changed"),
+        }
+      } finally {
+        for (const tab of opened) gBrowser.removeTab(tab)
+        for (const name of Object.keys(PREFS)) Services.prefs.clearUserPref(name)
+      }`,
+  },
+  {
     name: "mod overlap finds mods on Zencast's keys and turns one off through Sine",
     body: String.raw`${READY}
       const utils = ChromeUtils.importESModule("chrome://userscripts/content/core/utils.sys.mjs").default
@@ -2084,8 +2325,156 @@ const SCENARIOS: Scenario[] = [
   },
 ]
 
+// A ChatGPT-shaped chat for the prompt navigator: an inner scroller under a sticky header, six
+// prompts (the second with an image above its words, the fourth only an image) 900px apart except prompt 4, whose short turn puts prompt 5 just below it, and ChatGPT's
+// padding under the last turn. Like ChatGPT, it loads older turns above just after a jump lands,
+// without scroll anchoring, which moves the landed prompt down unless the navigator holds it. Like ChatGPT, it opens at the end and renders only the turns near the screen,
+// a frame after a scroll; the full chat comes from the API routes below, with one more prompt after
+// the end that the page never shows, as ChatGPT's API sometimes has. The page reports the navigator's
+// state in its title for the scenario to read.
+const CHAT_PROMPTS = Array.from({ length: 6 }, (_, i) => ({ id: `t${i}`, text: `Prompt ${i} about quokkas, wombats and numbats living together` }))
+const IMAGE_PROMPT_ID = "t3"
+const CHAT_FIXTURE = `<!doctype html><html class="light"><title>chat</title>
+<style>body { margin: 0 } #scroller { position: fixed; inset: 0; overflow-y: auto; overflow-anchor: none } #older { height: 1000px } #page-header { position: sticky; top: 0; height: 52px; background: #fff } .turn { height: 900px } .turn.short { height: 120px } h4 { position: absolute; margin: 0 } .image { display: block; width: 80px; height: 80px } #scroller::after { content: ""; display: block; height: 600px }</style>
+<div id="scroller"><div id="page-header"></div>${CHAT_PROMPTS.map((_, i) => `<div class="turn${i === 4 ? " short" : ""}"></div>`).join("")}</div>
+<script>
+  const prompts = ${JSON.stringify(CHAT_PROMPTS)}
+  const turns = [...document.querySelectorAll(".turn")]
+  let switched = false
+  const renderNear = () => !switched && turns.forEach((turn, i) => {
+    const near = turn.offsetTop < scroller.scrollTop + scroller.clientHeight + 200 && turn.offsetTop + turn.offsetHeight > scroller.scrollTop - 200
+    if (near && !turn.firstChild) turn.innerHTML = '<div data-turn-key="' + prompts[i].id + '"><h4 data-conversation-role="user"></h4><div>' + (i === 1 || i === 3 ? '<button class="image"><img></button>' : "") + (i === 3 ? "" : '<div data-user-message-bubble="true"><div class="whitespace-pre-wrap">' + prompts[i].text + "</div></div>") + '</div><p>Answer</p></div>'
+    if (!near && turn.firstChild) turn.replaceChildren()
+  })
+  scroller.scrollTop = scroller.scrollHeight
+  renderNear()
+  scroller.addEventListener("scroll", () => requestAnimationFrame(renderNear))
+  // Like ChatGPT re-rendering the document after a failed hydration (Dark Reader causes one), drop
+  // what it doesn't own from <html> once the rail is up.
+  let dropped = false
+  const drop = setInterval(() => {
+    if (document.querySelectorAll(".zc-pn-item").length < 6) return
+    clearInterval(drop)
+    for (const node of [...document.documentElement.children]) if (node !== document.head && node !== document.body) node.remove()
+    dropped = true
+  }, 20)
+  // ?switch: like ChatGPT, move to another chat's address first and swap the turns a moment later.
+  if (location.search === "?switch") {
+    const go = setInterval(() => {
+      if (document.querySelectorAll(".zc-pn-item").length < 6) return
+      clearInterval(go)
+      history.pushState(null, "", "/c/${OTHER_CHAT_ID}")
+      document.body.append(document.createElement("div"))
+      setTimeout(() => {
+        switched = true
+        turns.forEach((turn) => turn.replaceChildren())
+        turns[0].innerHTML = '<div data-turn-key="other-1"><div data-user-message-bubble="true"><div class="whitespace-pre-wrap">Another chat</div></div></div>'
+      }, 400)
+    }, 20)
+  }
+  const loadOlder = setInterval(() => {
+    if (!document.querySelector(".zc-pn-landed")) return
+    clearInterval(loadOlder)
+    setTimeout(() => {
+      document.querySelector("#page-header").after(Object.assign(document.createElement("div"), { id: "older" }))
+      renderNear()
+    }, 300)
+  }, 20)
+  setInterval(() => {
+    const rail = document.querySelector(".zc-pn")
+    const rows = rail ? [...rail.querySelectorAll(".zc-pn-item")] : []
+    document.title = JSON.stringify({
+      top: Math.round(scroller.scrollTop),
+      dropped,
+      rendered: document.querySelectorAll("[data-turn-key]").length,
+      rows: rail ? rows.length : -1,
+      open: !!rail && rail.hasAttribute("data-open"),
+      active: rows.findIndex((row) => row.hasAttribute("data-active")),
+      label: rail?.querySelector(".zc-pn-label")?.textContent ?? "",
+      imageLabel: rows[3]?.querySelector(".zc-pn-label")?.textContent ?? "",
+      landed: !!document.querySelector(".zc-pn-landed"),
+    })
+  }, 50)
+</script>`
+
+/** The fixture chat as ChatGPT's API returns it: a tree from the root to `current_node`, with a hidden system turn. */
+function chatConversation() {
+  const mapping: Record<string, { message: unknown; parent: string | null }> = { root: { message: { id: "root", author: { role: "system" }, content: { parts: [""] }, metadata: { is_visually_hidden_from_conversation: true } }, parent: null } }
+  let parent = "root"
+  for (const { id, text } of CHAT_PROMPTS) {
+    const parts = id === IMAGE_PROMPT_ID ? [{ content_type: "image_asset_pointer", asset_pointer: "sediment://file_quokka" }, ""] : [text]
+    mapping[id] = { message: { id, author: { role: "user" }, content: { content_type: "text", parts }, metadata: {} }, parent }
+    mapping[`${id}-answer`] = { message: { id: `${id}-answer`, author: { role: "assistant" }, content: { parts: ["Answer"] }, metadata: {} }, parent: id }
+    parent = `${id}-answer`
+  }
+  mapping.unshown = { message: { id: "unshown", author: { role: "user" }, content: { content_type: "text", parts: ["A prompt the page never shows"] }, metadata: {} }, parent }
+  mapping["unshown-answer"] = { message: { id: "unshown-answer", author: { role: "assistant" }, content: { parts: ["Answer"] }, metadata: {} }, parent: "unshown" }
+  return { mapping, current_node: "unshown-answer" }
+}
+
+/** A chat as ChatGPT stores one: hidden, thinking, search and interim messages between the prompts and answers. */
+function copyConversation() {
+  const cite = "\ue200cite\ue202turn0search0\ue201"
+  const answer = { channel: "final", recipient: "all" }
+  const messages = [
+    { author: "system", text: ["Hidden system text"], metadata: { is_visually_hidden_from_conversation: true } },
+    {
+      author: "user",
+      type: "multimodal_text",
+      parts: [{ content_type: "image_asset_pointer", asset_pointer: "sediment://file_numbat" }, "What is this?\n\nLine two"],
+      metadata: { attachments: [{ id: "file_numbat", name: "numbat.jpg", mime_type: "image/jpeg" }] },
+    },
+    { author: "assistant", text: ["Let me look."], channel: "commentary", recipient: "all" },
+    { author: "assistant", text: ["search numbat"], channel: null, recipient: "web.run" },
+    {
+      author: "tool",
+      text: ["Search results"],
+      recipient: "all",
+      metadata: {
+        search_result_groups: [{ entries: [{ url: "https://park.example/", title: "Park", ref_id: { turn_index: 1, ref_type: "search", ref_index: 0 } }] }],
+      },
+    },
+    { author: "assistant", type: "thoughts", recipient: "all" },
+    {
+      author: "assistant",
+      ...answer,
+      text: [`A numbat ${cite}, also seen in \ue200entity\ue202["city","Perth","capital"]\ue201. Eats termites <Cite refs={["turn1search0"]}/>.\n\n<card gap={3}>\n  <title size="lg">Diet</title>\n  <icon name="ant"/>\n  <Chart content={{"xKey":"food","series":[{"dataKey":"share","label":"Share","valueSuffix":"%"}],"data":[{"food":"Termites","share":95}]}}/>\n</card>\n\n` + "```html\n<card>{kept}</card>\n```"],
+      metadata: {
+        content_references: [
+          { type: "grouped_webpages", matched_text: cite, alt: "([Zoo](https://zoo.example/numbat))" },
+          { type: "sources_footnote", matched_text: " " },
+        ],
+      },
+    },
+    { author: "user", text: ["Thanks"] },
+    { author: "assistant", ...answer, text: ["Any time."] },
+  ]
+  const mapping = Object.fromEntries(
+    messages.map(({ author, text, parts, type, metadata, ...rest }, i) => [
+      `m${i}`,
+      {
+        parent: i ? `m${i - 1}` : null,
+        message: { id: `m${i}`, author: { role: author }, content: { content_type: type ?? "text", parts: parts ?? text }, metadata: metadata ?? {}, ...rest },
+      },
+    ]),
+  )
+  return { title: "Numbats", mapping, current_node: `m${messages.length - 1}` }
+}
+
 export async function runScenarios(zen: Zen): Promise<ScenarioResult[]> {
-  const server = createServer((_, response) => response.writeHead(200, { "content-type": "text/html" }).end("<title>Kiwi dev server</title>"))
+  const server = createServer((request, response) => {
+    const json = (body: unknown) => response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(body))
+    if (request.url === "/api/auth/session") return json({ accessToken: "fixture-token" })
+    if (request.url === `/backend-api/conversation/${CHAT_ID}`) {
+      if (request.headers.authorization !== "Bearer fixture-token") return response.writeHead(401).end()
+      return json(chatConversation())
+    }
+    if (request.url === `/backend-api/conversation/${COPY_CHAT_ID}`) return json(copyConversation())
+    if (request.url?.startsWith("/backend-api/files/download/file_numbat?")) return json({ download_url: `http://${request.headers.host}/numbat.png` })
+    if (request.url === "/numbat.png") return response.writeHead(200, { "content-type": "image/png" }).end(NUMBAT_PNG)
+    if (request.url === `/backend-api/conversation/${OTHER_CHAT_ID}`) return response.writeHead(429).end()
+    response.writeHead(200, { "content-type": "text/html" }).end(request.url?.split("?")[0] === `/c/${CHAT_ID}` ? CHAT_FIXTURE : "<title>Kiwi dev server</title>")
+  })
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve))
   const address = server.address()
   const port = String(typeof address === "object" && address ? address.port : 0)
@@ -2244,16 +2633,17 @@ export async function runBench(zen: Pick<Zen, "run">, options: { tabs: number; o
 
       // Opens: key press to the first painted frame, measured by the mod itself.
       Zencast.perf(true)
+      const opens = []
       for (let i = 0; i < ${options.opens}; i++) {
         press("ctrl+k", document.documentElement)
         await until(paletteOpen)
         await frame(); await frame()
+        const sample = Zencast.perf(true).open.at(-1)
+        if (sample !== undefined) opens.push(sample)
         Zencast.close()
         await until(() => !paletteOpen())
         await sleep(30)
       }
-      const opens = Zencast.perf().open
-
       // Typing: each prefix of each query, as a keystroke would produce it.
       press("ctrl+k", document.documentElement)
       await until(paletteOpen)
@@ -2285,9 +2675,9 @@ export async function runBench(zen: Pick<Zen, "run">, options: { tabs: number; o
     return Array.isArray(value) ? value.filter((n): n is number => typeof n === "number") : []
   }
   const opens = numbers("opens")
-  const measured = { open: stats(opens.slice(1)), search: stats(numbers("searches")), keystroke: stats(numbers("keystrokes")) }
+  const measured = { open: stats(opens.length === 1 ? opens : opens.slice(1)), search: stats(numbers("searches")), keystroke: stats(numbers("keystrokes")) }
   const metrics = {
-    open: { ...measured.open, budget: BUDGETS.open, ok: measured.open.samples > 0 && measured.open.p95 <= BUDGETS.open },
+    open: { ...measured.open, budget: BUDGETS.open, ok: opens.length === options.opens && opens.length > 0 && measured.open.p95 <= BUDGETS.open },
     search: { ...measured.search, budget: BUDGETS.search, ok: measured.search.samples > 0 && measured.search.p95 <= BUDGETS.search },
     keystroke: { ...measured.keystroke, budget: BUDGETS.keystroke, ok: measured.keystroke.samples > 0 && measured.keystroke.p95 <= BUDGETS.keystroke },
   }

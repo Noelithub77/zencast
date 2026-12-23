@@ -1,16 +1,28 @@
 // Launches an isolated headless Zen on a throwaway profile and drives its chrome window over
 // Marionette. Sine's engine is copied from the real profile; nothing in that profile is written.
-import { spawn, type ChildProcess } from "node:child_process"
-import { createWriteStream } from "node:fs"
-import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
+import { spawn } from "node:child_process"
+import { createWriteStream, statSync } from "node:fs"
+import { copyFile, cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { createServer, Socket } from "node:net"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { delimiter, join, resolve } from "node:path"
 import { setTimeout as sleep } from "node:timers/promises"
 
 import { MOD_ID } from "./profile.ts"
 
-export const ZEN_BIN = "/opt/zen-browser-bin/zen-bin"
+function zenBinary(override?: string): string {
+  const candidates = process.platform === "win32"
+    ? [
+        ...[process.env.ProgramFiles, process.env["ProgramFiles(x86)"], process.env.LOCALAPPDATA && join(process.env.LOCALAPPDATA, "Programs")]
+          .filter((dir): dir is string => !!dir).map((dir) => join(dir, "Zen Browser", "zen.exe")),
+        ...(process.env.PATH ?? "").split(delimiter).filter(Boolean).map((dir) => join(dir, "zen.exe")),
+      ]
+    : ["/opt/zen-browser-bin/zen-bin"]
+  const paths = override ? [resolve(override)] : candidates
+  const bin = paths.find((path) => statSync(path, { throwIfNoEntry: false })?.isFile())
+  if (bin) return bin
+  throw new Error(override ? `Zen executable not found at ${paths[0]}` : "Zen executable not found. Pass --zen-bin <file> to select one.")
+}
 
 function freePort(): Promise<number> {
   return new Promise((resolve, reject) => {
@@ -198,8 +210,18 @@ export interface Zen {
   stop(): Promise<void>
 }
 
-async function makeProfile(sourceProfile: string, dist: string, port: number): Promise<string> {
+/**
+ * Real signed-in sessions for testing against live sites: the cookie store (with its write-ahead log, so
+ * recent sign-ins come along) and the containers that cookies are keyed by. The owner allows copying all
+ * cookies into the throwaway profile, which is deleted afterwards.
+ */
+const SESSION_FILES = ["cookies.sqlite", "cookies.sqlite-wal", "containers.json"]
+
+async function makeProfile(sourceProfile: string, dist: string, port: number, signedIn: boolean): Promise<string> {
   const profile = await mkdtemp(join(tmpdir(), "zencast-e2e-"))
+  if (signedIn) {
+    for (const file of SESSION_FILES) await copyFile(join(sourceProfile, file), join(profile, file)).catch(() => {})
+  }
   const chrome = join(profile, "chrome")
   await mkdir(join(chrome, "sine-mods"), { recursive: true })
   for (const dir of ["JS", "utils"]) await cp(join(sourceProfile, "chrome", dir), join(chrome, dir), { recursive: true })
@@ -221,6 +243,9 @@ async function makeProfile(sourceProfile: string, dist: string, port: number): P
     "datareporting.policy.dataSubmissionEnabled": false,
     "toolkit.telemetry.reportingpolicy.firstRun": false,
     "browser.tabs.warnOnClose": false,
+    // Saved files stay out of the real Downloads folder.
+    "browser.download.folderList": 2,
+    "browser.download.dir": join(profile, "downloads"),
     "app.update.disabledForTesting": true,
     // Chrome console messages (including mod errors) go to zen.log.
     "devtools.console.stdout.chrome": true,
@@ -234,13 +259,14 @@ async function makeProfile(sourceProfile: string, dist: string, port: number): P
   return profile
 }
 
-export async function launchZen(options: { sourceProfile: string; dist: string; width?: number; height?: number }): Promise<Zen> {
+export async function launchZen(options: { sourceProfile: string; dist: string; bin?: string; width?: number; height?: number; signedIn?: boolean }): Promise<Zen> {
+  const bin = zenBinary(options.bin)
   const port = await freePort()
-  const profile = await makeProfile(options.sourceProfile, options.dist, port)
+  const profile = await makeProfile(options.sourceProfile, options.dist, port, options.signedIn ?? false)
   const log = join(profile, "zen.log")
   const out = createWriteStream(log)
-  const child: ChildProcess = spawn(
-    ZEN_BIN,
+  const child = spawn(
+    bin,
     ["--headless", "--marionette", "--remote-allow-system-access", "--no-remote", "--profile", profile],
     {
       env: {
@@ -251,20 +277,29 @@ export async function launchZen(options: { sourceProfile: string; dist: string; 
         MOZ_HEADLESS_HEIGHT: String(options.height ?? 900),
       },
       stdio: ["ignore", "pipe", "pipe"],
+      windowsHide: true,
     },
   )
   child.stdout?.pipe(out)
   child.stderr?.pipe(out)
 
+  const closed = new Promise<void>((resolve) => child.once("close", resolve))
   const stop = async () => {
     marionette?.close()
-    child.kill("SIGTERM")
-    await Promise.race([new Promise((resolve) => child.once("exit", resolve)), sleep(5000)])
-    if (child.exitCode === null) child.kill("SIGKILL")
+    if (child.pid && child.exitCode === null && child.signalCode === null) child.kill("SIGTERM")
+    const stopped = await Promise.race([closed.then(() => true), sleep(5000, false, { ref: false })])
+    if (!stopped) {
+      child.kill("SIGKILL")
+      await closed
+    }
   }
 
   let marionette: Marionette | undefined
   try {
+    await new Promise<void>((resolve, reject) => {
+      child.once("spawn", resolve)
+      child.once("error", reject)
+    })
     marionette = await Marionette.connect(port, 30000)
     await marionette.send("WebDriver:NewSession", { capabilities: { alwaysMatch: { "moz:accessibilityChecks": false } } })
     await marionette.send("Marionette:SetContext", { value: "chrome" })
@@ -303,5 +338,6 @@ const done = arguments[arguments.length - 1]
 }
 
 export async function removeProfile(profile: string) {
-  await rm(profile, { recursive: true, force: true })
+  // Windows may hold a database handle until the browser's subprocesses finish exiting.
+  await rm(profile, { recursive: true, force: true, maxRetries: 8, retryDelay: 100 })
 }

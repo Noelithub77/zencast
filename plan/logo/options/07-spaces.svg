@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Zencast">
+  <!-- Three spaces fan out from one stack, as Alt+1, 2, 3 step through them; the front one carries the Z. -->
+  <style>
+    .t { animation: fan 0.6s cubic-bezier(0.2, 0.9, 0.3, 1) both; }
+    .t2 { animation-delay: 0.25s; } .t3 { animation-delay: 0.45s; }
+    .z { stroke-dasharray: 1; animation: draw 0.6s cubic-bezier(0.65, 0, 0.35, 1) 0.9s both; }
+    @keyframes fan { from { transform: translate(var(--dx), var(--dy)); opacity: 0.4; } }
+    @keyframes draw { from { stroke-dashoffset: 1; } }
+    @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+  </style>
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1c1c1c"/><stop offset="1" stop-color="#0c0c0c"/></linearGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0.16"/><stop offset="1" stop-color="#fff" stop-opacity="0.04"/></linearGradient>
+    <linearGradient id="ink" gradientUnits="userSpaceOnUse" x1="20" y1="20" x2="108" y2="108"><stop offset="0" stop-color="#ffe2c8"/><stop offset="1" stop-color="#ffb57a"/></linearGradient>
+    <filter id="blur" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="6"/></filter>
+
+  </defs>
+  <rect x="4" y="4" width="120" height="120" rx="28" fill="url(#tile)"/>
+  <rect x="4.5" y="4.5" width="119" height="119" rx="27.5" fill="none" stroke="url(#rim)"/>
+  <rect class="t t3" style="--dx:-16px; --dy:16px" x="48" y="24" width="54" height="54" rx="15" fill="#c8b6ff" fill-opacity="0.35"/>
+  <rect class="t t2" style="--dx:-8px; --dy:8px" x="38" y="34" width="54" height="54" rx="15" fill="#99ffe4" fill-opacity="0.55"/>
+  <rect x="28" y="44" width="54" height="54" rx="15" fill="url(#ink)"/>
+  <path class="z" pathLength="1" d="M43 59H67L43 83H67" fill="none" stroke="#141414" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

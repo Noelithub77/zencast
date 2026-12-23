@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Zencast">
+  <!-- Ensō, the Zen brush circle, left open; the opening holds a blinking text cursor. -->
+  <style>
+    .ring { stroke-dasharray: 1; animation: draw 1.1s cubic-bezier(0.65, 0, 0.35, 1) 0.1s both; }
+    .ring-soft { animation: fade 0.8s ease-out 0.9s both; }
+    .caret { animation: blink 1s steps(1) 1.1s 2, fade 0.2s ease-out 1s both; }
+    @keyframes draw { from { stroke-dashoffset: 1; } }
+    @keyframes fade { from { opacity: 0; } }
+    @keyframes blink { 50% { opacity: 0; } }
+    @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+  </style>
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1c1c1c"/><stop offset="1" stop-color="#0c0c0c"/></linearGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0.16"/><stop offset="1" stop-color="#fff" stop-opacity="0.04"/></linearGradient>
+    <linearGradient id="ink" gradientUnits="userSpaceOnUse" x1="20" y1="20" x2="108" y2="108"><stop offset="0" stop-color="#ffe2c8"/><stop offset="1" stop-color="#ffb57a"/></linearGradient>
+    <filter id="blur" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="6"/></filter>
+
+  </defs>
+  <rect x="4" y="4" width="120" height="120" rx="28" fill="url(#tile)"/>
+  <rect x="4.5" y="4.5" width="119" height="119" rx="27.5" fill="none" stroke="url(#rim)"/>
+  <path class="ring-soft" d="M97.5 60.1A34 34 0 1 1 69.9 32.5" fill="none" stroke="#ffc799" stroke-width="12" stroke-linecap="round" stroke-opacity="0.35" filter="url(#blur)"/>
+  <path class="ring" pathLength="1" d="M97.5 60.1A34 34 0 1 1 69.9 32.5" fill="none" stroke="url(#ink)" stroke-width="9" stroke-linecap="round"/>
+  <path class="caret" d="M88 33V51" stroke="#99ffe4" stroke-width="6" stroke-linecap="round"/>
+</svg>

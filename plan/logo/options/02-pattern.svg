@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Zencast">
+  <!-- A Z traced through a 3x3 grid like a phone's unlock pattern: the palette unlocks the browser. -->
+  <style>
+    .path { stroke-dasharray: 1; animation: draw 1s cubic-bezier(0.45, 0, 0.55, 1) 0.15s both; }
+    .lit { animation: lit 0.25s ease-out both; }
+    .ring { transform-origin: 92px 92px; animation: ping 0.7s ease-out 1.15s both; }
+    @keyframes draw { from { stroke-dashoffset: 1; } }
+    @keyframes lit { from { fill: #3a3a3a; } }
+    @keyframes ping { from { opacity: 0; transform: scale(0.4); } 50% { opacity: 1; } }
+    @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+  </style>
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1c1c1c"/><stop offset="1" stop-color="#0c0c0c"/></linearGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0.16"/><stop offset="1" stop-color="#fff" stop-opacity="0.04"/></linearGradient>
+    <linearGradient id="ink" gradientUnits="userSpaceOnUse" x1="20" y1="20" x2="108" y2="108"><stop offset="0" stop-color="#ffe2c8"/><stop offset="1" stop-color="#ffb57a"/></linearGradient>
+    <filter id="blur" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="6"/></filter>
+
+  </defs>
+  <rect x="4" y="4" width="120" height="120" rx="28" fill="url(#tile)"/>
+  <rect x="4.5" y="4.5" width="119" height="119" rx="27.5" fill="none" stroke="url(#rim)"/>
+  <circle cx="36" cy="64" r="4" fill="#3a3a3a"/>
+  <circle cx="92" cy="64" r="4" fill="#3a3a3a"/>
+  <path class="path" pathLength="1" d="M36 36H92L36 92H92" fill="none" stroke="url(#ink)" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" opacity="0.9"/>
+  <circle class="lit" style="animation-delay:0.15s" cx="36" cy="36" r="5" fill="#ffc799"/>
+  <circle class="lit" style="animation-delay:0.30s" cx="64" cy="36" r="5" fill="#ffc799"/>
+  <circle class="lit" style="animation-delay:0.44s" cx="92" cy="36" r="5" fill="#ffc799"/>
+  <circle class="lit" style="animation-delay:0.65s" cx="64" cy="64" r="5" fill="#ffc799"/>
+  <circle class="lit" style="animation-delay:0.86s" cx="36" cy="92" r="5" fill="#ffc799"/>
+  <circle class="lit" style="animation-delay:1.00s" cx="64" cy="92" r="5" fill="#ffc799"/>
+  <circle class="lit" style="animation-delay:1.15s" cx="92" cy="92" r="5" fill="#ffc799"/>
+  <circle class="ring" cx="92" cy="92" r="10" fill="none" stroke="#99ffe4" stroke-width="2.5"/>
+</svg>

@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Zencast">
+  <!-- Zzz: Zen puts unused tabs to sleep, and the palette still finds them. Small z's drift off the big one. -->
+  <style>
+    .z { stroke-dasharray: 1; animation: draw 0.7s cubic-bezier(0.65, 0, 0.35, 1) 0.1s both; }
+    .f { animation: float 0.7s cubic-bezier(0.2, 0.8, 0.3, 1) both; }
+    .f1 { animation-delay: 0.7s; } .f2 { animation-delay: 1s; }
+    @keyframes draw { from { stroke-dashoffset: 1; } }
+    @keyframes float { from { opacity: 0; transform: translate(-10px, 12px); } }
+    @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+  </style>
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1c1c1c"/><stop offset="1" stop-color="#0c0c0c"/></linearGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0.16"/><stop offset="1" stop-color="#fff" stop-opacity="0.04"/></linearGradient>
+    <linearGradient id="ink" gradientUnits="userSpaceOnUse" x1="20" y1="20" x2="108" y2="108"><stop offset="0" stop-color="#ffe2c8"/><stop offset="1" stop-color="#ffb57a"/></linearGradient>
+    <filter id="blur" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="6"/></filter>
+
+  </defs>
+  <rect x="4" y="4" width="120" height="120" rx="28" fill="url(#tile)"/>
+  <rect x="4.5" y="4.5" width="119" height="119" rx="27.5" fill="none" stroke="url(#rim)"/>
+  <path class="z" pathLength="1" d="M26 58H66L26 98H66" fill="none" stroke="url(#ink)" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+  <path class="f f1" d="M74 42H92L74 60H92" fill="none" stroke="#99ffe4" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.85"/>
+  <path class="f f2" d="M94 24H104L94 34H104" fill="none" stroke="#99ffe4" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.55"/>
+</svg>

@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Zencast">
+  <!-- Kintsugi, mending broken pottery with gold: a crack across the tile, filled with gold in the shape of a Z. -->
+  <style>
+    .seam { stroke-dasharray: 1; animation: draw 1.4s cubic-bezier(0.45, 0, 0.55, 1) 0.1s both; }
+    .glow { animation: fade 0.8s ease-out 1.2s both; }
+    .hair { animation: fade 0.6s ease-out 1.3s both; }
+    .shine { stroke-dasharray: 0.08 1; animation: shine 1.2s ease-in-out 1.5s both; }
+    @keyframes draw { from { stroke-dashoffset: 1; } }
+    @keyframes fade { from { opacity: 0; } }
+    @keyframes shine { from { stroke-dashoffset: 0.08; opacity: 1; } to { stroke-dashoffset: -1; opacity: 1; } }
+    @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+  </style>
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1c1c1c"/><stop offset="1" stop-color="#0c0c0c"/></linearGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0.16"/><stop offset="1" stop-color="#fff" stop-opacity="0.04"/></linearGradient>
+    <linearGradient id="ink" gradientUnits="userSpaceOnUse" x1="20" y1="20" x2="108" y2="108"><stop offset="0" stop-color="#ffe2c8"/><stop offset="1" stop-color="#ffb57a"/></linearGradient>
+    <filter id="blur" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="6"/></filter>
+    <linearGradient id="gold" gradientUnits="userSpaceOnUse" x1="20" y1="20" x2="108" y2="108"><stop offset="0" stop-color="#ffe9cf"/><stop offset="0.5" stop-color="#ffc799"/><stop offset="1" stop-color="#d9955c"/></linearGradient>
+  </defs>
+  <rect x="4" y="4" width="120" height="120" rx="28" fill="url(#tile)"/>
+  <rect x="4.5" y="4.5" width="119" height="119" rx="27.5" fill="none" stroke="url(#rim)"/>
+  <path class="glow" d="M26 40L50 42L66 37L102 41L80 58L68 69L50 83L26 90L54 87L72 92L102 88" fill="none" stroke="#ffc799" stroke-width="8" stroke-linejoin="round" stroke-linecap="round" stroke-opacity="0.3" filter="url(#blur)"/>
+  <g class="hair" fill="none" stroke="url(#gold)" stroke-width="1.6" stroke-linecap="round" stroke-opacity="0.7">
+    <path d="M66 37L69 30"/><path d="M80 58L89 63"/><path d="M50 83L44 77"/><path d="M72 92L75 99"/>
+  </g>
+  <path class="seam" pathLength="1" d="M26 40L50 42L66 37L102 41L80 58L68 69L50 83L26 90L54 87L72 92L102 88" fill="none" stroke="url(#gold)" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>
+  <path class="shine" pathLength="1" d="M26 40L50 42L66 37L102 41L80 58L68 69L50 83L26 90L54 87L72 92L102 88" fill="none" stroke="#fff6ea" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" opacity="0"/>
+</svg>

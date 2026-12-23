@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Zencast">
+  <!-- The Z's diagonal is a magnifier's handle: search built into the letter. -->
+  <style>
+    .stroke { stroke-dasharray: 1; animation: draw 0.45s cubic-bezier(0.65, 0, 0.35, 1) both; }
+    .s1 { animation-delay: 0.1s; } .s2 { animation-delay: 0.45s; } .s3 { animation-delay: 0.75s; } .s4 { animation-delay: 1.05s; }
+    .glint { transform-origin: 82px 44px; animation: sweep 0.9s ease-out 1.4s both; }
+    @keyframes draw { from { stroke-dashoffset: 1; } }
+    @keyframes sweep { from { opacity: 0; transform: rotate(-80deg); } 40% { opacity: 1; } }
+    @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+  </style>
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1c1c1c"/><stop offset="1" stop-color="#0c0c0c"/></linearGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0.16"/><stop offset="1" stop-color="#fff" stop-opacity="0.04"/></linearGradient>
+    <linearGradient id="ink" gradientUnits="userSpaceOnUse" x1="20" y1="20" x2="108" y2="108"><stop offset="0" stop-color="#ffe2c8"/><stop offset="1" stop-color="#ffb57a"/></linearGradient>
+    <filter id="blur" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="6"/></filter>
+
+  </defs>
+  <rect x="4" y="4" width="120" height="120" rx="28" fill="url(#tile)"/>
+  <rect x="4.5" y="4.5" width="119" height="119" rx="27.5" fill="none" stroke="url(#rim)"/>
+  <g fill="none" stroke="url(#ink)" stroke-width="9" stroke-linecap="round">
+    <path class="stroke s1" pathLength="1" d="M30 44H60"/>
+    <circle class="stroke s2" pathLength="1" cx="82" cy="44" r="14" transform="rotate(180 82 44)"/>
+    <path class="stroke s3" pathLength="1" d="M72.1 53.9L34 90"/>
+    <path class="stroke s4" pathLength="1" d="M34 90H96"/>
+  </g>
+  <path class="glint" d="M75.4 41.6A7 7 0 0 1 82.0 37.0" fill="none" stroke="#99ffe4" stroke-width="3" stroke-linecap="round"/>
+</svg>

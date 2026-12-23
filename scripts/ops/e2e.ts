@@ -758,7 +758,10 @@ const SCENARIOS: Scenario[] = [
       const principal = Services.scriptSecurityManager.getSystemPrincipal()
       const tab = gBrowser.addTab("https://zebrafinch.example/notes", { triggeringPrincipal: principal, inBackground: true, createLazyBrowser: true, lazyTabTitle: "Field notes" })
       const headings = () => [...shadow().querySelectorAll("[cmdk-group-heading]:not([hidden])")].map((h) => h.textContent)
-      let searched = null
+      // Caught before it loads, so the check doesn't wait on a real search engine.
+      const openLink = window.openTrustedLinkIn
+      let searched = ""
+      window.openTrustedLinkIn = (url) => (searched = url)
       try {
         press("ctrl+k", document.documentElement)
         await until(paletteOpen)
@@ -773,19 +776,14 @@ const SCENARIOS: Scenario[] = [
         const deleted = await until(() => input.value === "zebrafinch" && headings()[0] === "Tabs" && headings(), 2000).catch(() => headings())
         press("shift+enter")
         await until(() => !paletteOpen(), 2000)
-        searched = gBrowser.selectedTab
-        const url = await until(() => {
-          const browser = searched.linkedBrowser
-          const spec = browser.userTypedValue || browser.currentURI?.spec || ""
-          return /zebrafinch/.test(spec) && !spec.startsWith("https://zebrafinch.example") && spec
-        }, 3000).catch(() => "")
+        const url = /zebrafinch/.test(searched) && !searched.startsWith("https://zebrafinch.example") && searched
         return {
           ok: order[0] === "Open" && order[1] === "Tabs" && deleted[0] === "Tabs" && value === "zebrafinch.example" && !!url,
           detail: "sections " + order.join(", ") + "; completed " + value + "; after backspace " + deleted.join(", ") + "; shift+enter " + (url || "nothing"),
         }
       } finally {
         await dismiss().catch(() => {})
-        if (searched && searched !== tab && searched.isConnected) gBrowser.removeTab(searched)
+        window.openTrustedLinkIn = openLink
         gBrowser.removeTab(tab)
         ContextualIdentityService.remove(identity.userContextId)
       }`,
@@ -966,6 +964,7 @@ const SCENARIOS: Scenario[] = [
       const input = () => shadow().querySelector("[cmdk-input]")
       try {
         await PlacesUtils.history.insertMany([url, sibling].map((url) => ({ url, title, visits: [{ date: new Date() }] })))
+        await PlacesUtils.history.update({ url, description: "Quarantine nutrition appointments", siteName: "Aster relay" })
         press("ctrl+k", document.documentElement)
         await until(paletteOpen)
         const query = "mlvile worker"
@@ -976,7 +975,6 @@ const SCENARIOS: Scenario[] = [
         await frame()
         typeQuery("!mlvile worker")
         await until(() => rows().length === 1, 3000)
-        await PlacesUtils.history.update({ url, description: "Quarantine nutrition appointments", siteName: "Aster relay" })
         typeQuery("quaratine nutrtion")
         await until(() => rows().length === 1, 3000)
         typeQuery("aster cynabar")
@@ -989,6 +987,29 @@ const SCENARIOS: Scenario[] = [
       } finally {
         await dismiss().catch(() => {})
         await PlacesUtils.history.remove([url, sibling])
+      }`,
+  },
+  {
+    name: "a page visited right after another is still found by the description Places saves later",
+    body: String.raw`${READY}
+      const { PlacesUtils } = ChromeUtils.importESModule("resource://gre/modules/PlacesUtils.sys.mjs")
+      const history = ChromeUtils.importESModule("chrome://sine/content/zencast/history-search.sys.mjs")
+      const [prior, later] = ["https://prior.example/", "https://later.example/"]
+      const visit = (url) => PlacesUtils.history.insertMany([{ url, title: "Page", visits: [{ date: new Date() }] }])
+      const found = async () => (await history.search({ text: "numbatmarsupial", grouped: false, limit: 5 })).length === 1
+      try {
+        await visit(prior)
+        await sleep(1000)
+        await visit(later)
+        // The first page has been read again by now; the second is still waiting.
+        await sleep(700)
+        await PlacesUtils.history.update({ url: later, description: "numbatmarsupial" })
+        const deadline = Date.now() + 3000
+        while (!(await found()) && Date.now() < deadline) await sleep(100)
+        const ok = await found()
+        return { ok, detail: ok ? "found by its description" : "description never indexed" }
+      } finally {
+        await PlacesUtils.history.remove([prior, later])
       }`,
   },
   {
@@ -1365,9 +1386,10 @@ const SCENARIOS: Scenario[] = [
         const start = performance.now()
         press("alt+l", document.documentElement)
         await until(paletteOpen, 4000)
-        const listed = await until(() => resultTitles().some((title) => title.startsWith("Kiwi dev server")), 4000).catch(() => false)
+        const listed = await until(() => resultTitles().some((title) => title.startsWith("Kiwi dev server ${LOCAL_PORT}")), 4000).catch(() => false)
         const ms = Math.round(performance.now() - start)
-        typeQuery("kiwi dev")
+        // The port tells it apart from the server of another run on this machine.
+        typeQuery("kiwi dev server ${LOCAL_PORT}")
         await sleep(150)
         press("enter")
         return listed && ms
@@ -2246,7 +2268,7 @@ const SCENARIOS: Scenario[] = [
       const open = async (id) => {
         const tab = newTab("http://chatgpt.com:${LOCAL_PORT}/c/" + id)
         opened.push(tab)
-        await until(() => tab.linkedBrowser.contentTitle === "Kiwi dev server", 8000)
+        await until(() => tab.linkedBrowser.contentTitle === "Kiwi dev server ${LOCAL_PORT}", 8000)
         gBrowser.selectedBrowser.focus()
         await sleep(300)
       }
@@ -2491,7 +2513,7 @@ export async function runScenarios(zen: Zen): Promise<ScenarioResult[]> {
     if (request.url?.startsWith("/backend-api/files/download/file_numbat?")) return json({ download_url: `http://${request.headers.host}/numbat.png` })
     if (request.url === "/numbat.png") return response.writeHead(200, { "content-type": "image/png" }).end(NUMBAT_PNG)
     if (request.url === `/backend-api/conversation/${OTHER_CHAT_ID}`) return response.writeHead(429).end()
-    response.writeHead(200, { "content-type": "text/html" }).end(request.url?.split("?")[0] === `/c/${CHAT_ID}` ? CHAT_FIXTURE : "<title>Kiwi dev server</title>")
+    response.writeHead(200, { "content-type": "text/html" }).end(request.url?.split("?")[0] === `/c/${CHAT_ID}` ? CHAT_FIXTURE : `<title>Kiwi dev server ${port}</title>`)
   })
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve))
   const address = server.address()

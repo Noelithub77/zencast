@@ -21,7 +21,8 @@ interface Session {
 let session: Session | null = null
 let windows = 0
 const listeners = new Set<() => void>()
-const pendingMetadata = new Set<string>()
+/** When each visited page is due to be read again, soonest first. */
+const pendingMetadata = new Map<string, number>()
 let metadataTimer: number | undefined
 
 function publish() {
@@ -100,6 +101,24 @@ function ensureIndex() {
   return current
 }
 
+// Places saves a page's description after its visit without an event, so each page is read again a
+// while later. Pages keep their own due time: one visited while the timer runs still gets the full wait.
+function scheduleMetadata() {
+  const [due] = pendingMetadata.values()
+  if (due === undefined || metadataTimer !== undefined) return
+  metadataTimer = timers().setTimeout(() => {
+    metadataTimer = undefined
+    const now = Date.now()
+    for (const [url, due] of pendingMetadata) {
+      if (due > now) break
+      pendingMetadata.delete(url)
+      session?.dirty.add(url)
+    }
+    if (session) scheduleRefresh(session)
+    scheduleMetadata()
+  }, Math.max(0, due - Date.now()))
+}
+
 function historyChanged(events: unknown[]) {
   for (const event of events) {
     if (typeof event !== "object" || !event || !("type" in event)) continue
@@ -109,23 +128,15 @@ function historyChanged(events: unknown[]) {
     }
     if (!("url" in event) || typeof event.url !== "string") continue
     session?.dirty.add(event.url)
-    if (event.type === "page-visited") pendingMetadata.add(event.url)
+    if (event.type === "page-visited") {
+      // Deleted first so a repeat visit moves to the end, keeping the map in due order.
+      pendingMetadata.delete(event.url)
+      pendingMetadata.set(event.url, Date.now() + METADATA_MS)
+    }
   }
   if (session) scheduleRefresh(session)
   else publish()
-
-  // Places can save the description after the visit, even if the worker is still starting.
-  if (pendingMetadata.size && metadataTimer === undefined) {
-    metadataTimer = timers().setTimeout(() => {
-      metadataTimer = undefined
-      const current = session
-      if (current) {
-        for (const url of pendingMetadata) current.dirty.add(url)
-        scheduleRefresh(current)
-      }
-      pendingMetadata.clear()
-    }, METADATA_MS)
-  }
+  scheduleMetadata()
 }
 
 export function attach() {

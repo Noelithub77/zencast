@@ -579,6 +579,24 @@ const SCENARIOS: Scenario[] = [
       }`,
   },
   {
+    name: "a window opened after a mod update shows toast text the old strings file lacked",
+    body: String.raw`${READY}
+      const base = "chrome://sine/content/zencast/locales/"
+      L10nRegistry.getInstance().updateSources([L10nFileSource.createMock("zencast", "app", ["en-US"], base + "{locale}/", [
+        { path: base + "en-US/zencast.ftl", source: "zencast-toast = { $text }" },
+      ])])
+      const fresh = OpenBrowserWindow()
+      try {
+        await until(() => fresh.Zencast, 10000)
+        void fresh.gZenUIManager.showToast("zencast-container-toast", { l10nArgs: { text: "Moved to Quokka" } })
+        const text = () => fresh.document.querySelector(".zen-toast label")?.textContent
+        await until(text, 2000).catch(() => null)
+        return { ok: Boolean(text()?.includes("Moved to Quokka")), detail: "toast text " + JSON.stringify(text()) }
+      } finally {
+        fresh.close()
+      }`,
+  },
+  {
     name: "alt+p pins and unpins",
     body: String.raw`${READY}
       const tab = newTab()

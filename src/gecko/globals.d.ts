@@ -718,6 +718,7 @@ declare global {
     getInstance(): {
       hasSource(name: string): boolean
       registerSources(sources: L10nFileSource[]): void
+      updateSources(sources: L10nFileSource[]): void
     }
   }
   var L10nFileSource: {

@@ -14,8 +14,11 @@ const BASE = "chrome://sine/content/zencast/locales/"
 /** Makes the toast message available in a window. Returns the cleanup for unload. */
 export function registerToasts(win: Window): () => void {
   const registry = L10nRegistry.getInstance()
-  if (!registry.hasSource(SOURCE))
-    registry.registerSources([new L10nFileSource(SOURCE, "app", ["en-US"], `${BASE}{locale}/`, {}, [`${BASE}en-US/${RESOURCE}`])])
+  const sources = [new L10nFileSource(SOURCE, "app", ["en-US"], `${BASE}{locale}/`, {}, [`${BASE}en-US/${RESOURCE}`])]
+  // The registry outlives windows and caches the file, so a window opened after a mod update would
+  // run new code against old messages and show blank toasts.
+  if (registry.hasSource(SOURCE)) registry.updateSources(sources)
+  else registry.registerSources(sources)
   win.document.l10n.addResourceIds([RESOURCE])
   const style = win.document.createElementNS("http://www.w3.org/1999/xhtml", "style")
   style.textContent = containerStyles

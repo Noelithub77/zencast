@@ -29,3 +29,9 @@
     }
   }
 }
+
+/* A right sidebar sliding in from compact mode paints over toasts, whatever their z-index, so sit
+ * beside it. */
+:root[zen-compact-mode="true"][zen-right-side="true"] #zen-toast-container:has(label[data-l10n-id="zencast-container-toast"]) {
+  right: calc(var(--zencast-sidebar-width, 0px) + 16px);
+}

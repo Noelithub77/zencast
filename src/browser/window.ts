@@ -45,6 +45,14 @@ export function selectedText(win: Window): Promise<string | null> {
   })
 }
 
+const SIDEBAR_PEEK_MS = 1200
+
+/** Slides a sidebar hidden by compact mode into view for a moment, so a tab change is visible. */
+export function peekSidebar(win: Window) {
+  const compact = win.gZenCompactModeManager
+  if (compact.preference) compact.flashSidebar(SIDEBAR_PEEK_MS)
+}
+
 export function systemPrincipal(): nsIPrincipal {
   return Services.scriptSecurityManager.getSystemPrincipal()
 }

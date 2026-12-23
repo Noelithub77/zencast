@@ -35,12 +35,16 @@ export function listContainers(): Container[] {
   }))
 }
 
+/** Tabs outside every container, which Firefox gives id 0. */
+export const DEFAULT_CONTAINER: Container = { id: 0, name: "default", color: CONTAINER_COLORS.toolbar, icon: "" }
+
 export function containerName(userContextId: number): string {
   return userContextId ? service().getUserContextLabel(userContextId) : "No container"
 }
 
 export function openInContainer(win: Window, userContextId: number, url = "about:newtab"): XULTab {
-  const tab = win.gBrowser.addTab(url, { triggeringPrincipal: systemPrincipal(), userContextId })
+  // Selected right below, so Zen must not announce a background tab when the sidebar is hidden.
+  const tab = win.gBrowser.addTab(url, { triggeringPrincipal: systemPrincipal(), userContextId, inBackground: false })
   win.gBrowser.selectedTab = tab
   return tab
 }

@@ -23,8 +23,11 @@ import {
 } from "@hugeicons/core-free-icons"
 
 import { notifyContainer } from "@/browser/toast"
+import { peekSidebar } from "@/browser/window"
 import { archiveFolder, countTabs, readArchive, restoreFolder } from "@/browser/archive"
-import { listContainers, openInContainer, reopenInContainer } from "@/browser/containers"
+import { containerName, DEFAULT_CONTAINER, listContainers, openInContainer, reopenInContainer, type Container } from "@/browser/containers"
+import { siteContainer } from "@/browser/site-containers"
+import { tabUrl } from "@/browser/tabs"
 import {
   allFolders,
   createFolderWithTab,
@@ -35,7 +38,7 @@ import {
 } from "@/browser/folders"
 import { editPinnedUrl, replacePinnedUrl, resetPinnedTab, toggleEssential, togglePin } from "@/browser/pins"
 import { transferSession, wipeTab } from "@/browser/session"
-import { activeWorkspaceId, listWorkspaces, moveTabAndFollow, switchWorkspace } from "@/browser/workspaces"
+import { activeWorkspaceId, belongsToSpace, listWorkspaces, moveTabAndFollow, switchWorkspace } from "@/browser/workspaces"
 import { toggleKeySheet } from "@/palette/store"
 import { bookmarkFolderCommands } from "./bookmark-folders"
 import { bookmarkCommands } from "./bookmarks"
@@ -125,36 +128,51 @@ function containerPicker(ctx: CommandContext): ListView {
   }
 }
 
+// Takes Alt+N from Zen's "select tab N" only while space N exists.
 const moveToSpaceN: Command[] = Array.from({ length: 9 }, (_, i) => ({
   id: `tab.moveToSpace.${i + 1}`,
   title: `Move tab to space ${i + 1}`,
   section: "Spaces",
   icon: Layers01Icon,
   hidden: true,
-  defaultKeys: [`alt+shift+${i + 1}`],
+  defaultKeys: [`alt+${i + 1}`],
   when: (ctx) => listWorkspaces(ctx.win).length > i,
   run: async (ctx) => {
     const ws = listWorkspaces(ctx.win)[i]
+    if (ws.uuid === activeWorkspaceId(ctx.win)) return
+    if (!belongsToSpace(ctx.tab)) return switchWorkspace(ctx.win, ws.uuid)
     await moveTabAndFollow(ctx.win, ctx.tab, ws.uuid)
     ctx.ui.toast(`Moved to ${ws.name}`)
+    peekSidebar(ctx.win)
   },
 }))
 
-// Takes Alt+N from Zen's "select tab N" only while space N exists.
 const switchToSpaceN: Command[] = Array.from({ length: 9 }, (_, i) => ({
   id: `space.switch.${i + 1}`,
   title: `Switch to space ${i + 1}`,
   section: "Spaces",
   icon: Layers01Icon,
   hidden: true,
-  defaultKeys: [`alt+${i + 1}`],
+  defaultKeys: [`alt+shift+${i + 1}`],
   when: (ctx) => listWorkspaces(ctx.win).length > i,
   run: (ctx) => switchWorkspace(ctx.win, listWorkspaces(ctx.win)[i].uuid),
 }))
 
-const moveToContainerN: Command[] = Array.from({ length: 9 }, (_, i) => ({
+/** Opens this tab's page in a new tab in the container and keeps this one. */
+function openCopyIn(ctx: CommandContext, container: Container) {
+  if (ctx.tab.userContextId === container.id) {
+    notifyContainer(ctx.win, "Already in", container)
+    return
+  }
+  openInContainer(ctx.win, container.id, tabUrl(ctx.tab))
+  notifyContainer(ctx.win, "Opened in", container)
+  peekSidebar(ctx.win)
+}
+
+const openInContainerN: Command[] = Array.from({ length: 9 }, (_, i) => ({
+  // Named when it moved the tab; kept so keys people set in settings still work.
   id: `tab.moveToContainer.${i + 1}`,
-  title: `Move tab to container ${i + 1}`,
+  title: `Open tab in container ${i + 1}`,
   section: "Containers",
   icon: Exchange01Icon,
   hidden: true,
@@ -162,13 +180,7 @@ const moveToContainerN: Command[] = Array.from({ length: 9 }, (_, i) => ({
   when: (ctx) => isWebPage(ctx) && listContainers().length > i,
   run: (ctx) => {
     const container = listContainers()[i]
-    if (!container) return
-    if (ctx.tab.userContextId === container.id) {
-      notifyContainer(ctx.win, "Already in", container)
-      return
-    }
-    reopenInContainer(ctx.win, ctx.tab, container.id)
-    notifyContainer(ctx.win, "Moved to", container)
+    if (container) openCopyIn(ctx, container)
   },
 }))
 
@@ -438,7 +450,22 @@ const CORE: Command[] = [
       }
     },
   },
-  ...moveToContainerN,
+  ...openInContainerN,
+  {
+    id: "tab.openInDefault",
+    title: "Open tab outside containers",
+    section: "Containers",
+    icon: Exchange01Icon,
+    keywords: "default no container none reopen",
+    defaultKeys: ["ctrl+shift+`"],
+    when: isWebPage,
+    run: (ctx) => {
+      // A site set to always open in a container would go straight back to it.
+      const id = siteContainer(tabUrl(ctx.tab))
+      if (id === undefined) openCopyIn(ctx, DEFAULT_CONTAINER)
+      else ctx.ui.toast(`This site always opens in ${containerName(id)}`)
+    },
+  },
 
   // Privacy
   {

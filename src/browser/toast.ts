@@ -51,12 +51,15 @@ export function notify(win: Window, text: string, action?: ToastAction) {
   if (action && button) doc.l10n.setAttributes(button, ACTION, { label: action.label })
 }
 
-export function notifyContainer(win: Window, status: "Moved to" | "Already in", container: Container) {
+export function notifyContainer(win: Window, status: "Opened in" | "Already in", container: Container) {
   const text = `${status} ${container.name}`
   void win.gZenUIManager.showToast(CONTAINER, { l10nArgs: { text } })
   // Zen inserts the toast synchronously, then awaits its entrance animation.
   const label = win.document.querySelector(`.zen-toast label[data-l10n-id="${CONTAINER}"]`)
   if (!label) return
   win.document.l10n.setAttributes(label, CONTAINER, { text })
-  label.closest<HTMLElement>(".zen-toast")?.style.setProperty("--zencast-container-color", container.color)
+  const toast = label.closest<HTMLElement>(".zen-toast")
+  toast?.style.setProperty("--zencast-container-color", container.color)
+  const sidebar = win.document.getElementById("navigator-toolbox")
+  if (sidebar) toast?.parentElement?.style.setProperty("--zencast-sidebar-width", `${sidebar.getBoundingClientRect().width}px`)
 }

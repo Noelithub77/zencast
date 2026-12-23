@@ -146,13 +146,14 @@ Zencast is a project, not a product. Describe it as a project everywhere.
 | --- | --- |
 | Ctrl+K | Find anything: tabs, spaces, history, commands, settings |
 | Ctrl+/ | Every Zencast key |
-| Alt+1…9 | Switch to that space, only while it exists (moved from Ctrl+1…9 on 2026-10-28). It wins over Firefox's Alt+N, which selects the Nth tab and so opens an essential (2026-10-31) |
-| Alt+Shift+1…9 | Send the tab to that space and follow it (moved from Ctrl+Shift+1…9 on 2026-10-28) |
+| Alt+1…9 | Send the tab to that space and follow it, only while the space exists (swapped with Alt+Shift+1…9 on 2026-12-24). An essential or blank tab stays, and only the space switches. It wins over Firefox's Alt+N, which selects the Nth tab and so opens an essential (2026-10-31) |
+| Alt+Shift+1…9 | Switch to that space without moving the tab (swapped with Alt+1…9 on 2026-12-24) |
 | Alt+P | Pin or unpin the tab |
 | Alt+Shift+P | Change the pin to the current URL |
 | Ctrl+Shift+N | New folder in the space, or a subfolder when the tab is already in a folder |
 | Alt+Shift+C | Move the tab to another container: Enter reopens it there, Ctrl+Enter takes its signed-in session (cookies and all), copying the session is in Ctrl+J. Alt+M is free since 2026-10-28 |
-| Ctrl+Shift+1…9 | Move the current tab directly to container 1…9 (added 2026-12-16) |
+| Ctrl+Shift+1…9 | Open the current page in a new tab in container 1…9 and keep this tab (added 2026-12-16; it replaced the tab until 2026-12-24) |
+| Ctrl+Shift+` | The same, outside every container (added 2026-12-24) |
 | Alt+Shift+W | Reset tab data: site data and history (renamed from Wipe tab on 2026-10-29) |
 | Ctrl+Space, then a key | Chords: F moves to a folder, S to a space, C to a container (opens the tab's page there), E toggles essentials. W is only reset (Alt+Shift+W) since 2026-10-28 |
 | Ctrl+. | Give any command, tab, bookmark or site its own key |
@@ -166,7 +167,7 @@ The keybinding system should show all native Zen bindings and be more customizab
 
 Use Zen's native toast, the one that says "URL copied" on Ctrl+Shift+C, for messages like "moved to this workspace". Don't build a custom overlay.
 
-**[chosen]** Ctrl+Shift+1…9 shows the destination container’s colour at the top right. Keep simultaneous Zen notifications readable.
+**[chosen]** Ctrl+Shift+1…9 shows the destination container’s colour at the top right. Keep simultaneous Zen notifications readable, and don’t let Zen add “New background tab opened!” to it. In compact mode the sidebar slides in for a moment to show the new tab (2026-12-24).
 
 ### Settings page
 

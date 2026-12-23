@@ -137,7 +137,7 @@ const deepActive = () => {
   while (el?.shadowRoot?.activeElement) el = el.shadowRoot.activeElement
   return el
 }
-const CODES = { ",": "Comma", ".": "Period", "/": "Slash", tab: "Tab", enter: "Enter", escape: "Escape", up: "ArrowUp", down: "ArrowDown", backspace: "Backspace", space: "Space" }
+const CODES = { ",": "Comma", ".": "Period", "/": "Slash", "\u0060": "Backquote", tab: "Tab", enter: "Enter", escape: "Escape", up: "ArrowUp", down: "ArrowDown", backspace: "Backspace", space: "Space" }
 const codeOf = (key) => (/^\d$/.test(key) ? "Digit" + key : /^[a-z]$/.test(key) ? "Key" + key.toUpperCase() : CODES[key])
 const press = (combo, target) => {
   const parts = combo.split("+")

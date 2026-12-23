@@ -535,7 +535,7 @@ const SCENARIOS: Scenario[] = [
       return { ok: !!picker && !!moved && replaced, detail: "picker " + !!picker + "; moved to a container " + !!moved + "; original closed " + replaced }`,
   },
   {
-    name: "ctrl+shift+1 moves the tab to container 1, shows a toast, skips reopening when already there, and passes through when missing",
+    name: "ctrl+shift+1 opens the page in a new tab in container 1, shows only its own toast, skips opening when already there, and passes through when missing",
     body: String.raw`${READY}
       const containers = identities.getPublicIdentities()
       const first = containers[0]
@@ -546,16 +546,31 @@ const SCENARIOS: Scenario[] = [
       gBrowser.selectedTab = tab
       gBrowser.selectedBrowser.focus()
       await sleep(200)
+      // With the sidebar hidden, Zen announces every tab opened in the background.
+      // On the right, that sidebar slides in over the corner toasts use.
+      const compact = gZenCompactModeManager.preference
+      Services.prefs.setBoolPref("zen.tabs.vertical.right-side", true)
+      gZenCompactModeManager.preference = true
+      await sleep(600)
       press("ctrl+shift+1", document.documentElement)
       const moved = await until(() => gBrowser.tabs.find((t) => t.linkedBrowser?.currentURI?.spec === url && t.userContextId === first.userContextId), 3000).catch(() => null)
-      const replaced = !tab.isConnected
-      const toast = await until(() => toastText().includes("Moved to " + firstName) && toastText(), 3000).catch(() => "")
+      const kept = tab.isConnected && moved && gBrowser.selectedTab === moved
+      const toast = await until(() => toastText().includes("Opened in " + firstName) && toastText(), 3000).catch(() => toastText())
+      const alone = toast === "Opened in " + firstName
+      const toolbox = document.getElementById("navigator-toolbox")
+      const peeked = await until(() => toolbox.hasAttribute("flash-popup"), 1000).catch(() => false)
       // Zen normally places both messages at the same coordinates.
       await gZenUIManager.showToast("zencast-toast", { l10nArgs: { text: "Background tab opened!" } })
       const bounds = id => document.querySelector('.zen-toast label[data-l10n-id="' + id + '"]')?.closest(".zen-toast")?.getBoundingClientRect()
       const move = bounds("zencast-container-toast")
       const other = bounds("zencast-toast")
-      const stacked = move?.width > 0 && move.bottom < other?.top && innerWidth - move.right < 32
+      const stacked = move?.width > 0 && move.top < 32 && move.bottom < other?.top
+      await sleep(300)
+      const shows = (rect) => !!document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)?.closest(".zen-toast")
+      const visible = toolbox.hasAttribute("flash-popup") && !!move && !!other && shows(move) && shows(other)
+      const hidAgain = await until(() => !toolbox.hasAttribute("flash-popup"), 3000).catch(() => false)
+      gZenCompactModeManager.preference = compact
+      Services.prefs.clearUserPref("zen.tabs.vertical.right-side")
       let stayed = false
       let missingPassed = false
       if (moved) {
@@ -573,9 +588,43 @@ const SCENARIOS: Scenario[] = [
         }
         gBrowser.removeTab(moved)
       }
+      if (tab.isConnected) gBrowser.removeTab(tab)
       return {
-        ok: !!moved && replaced && Boolean(toast) && stacked && stayed && missingPassed,
-        detail: "moved=" + !!moved + " replaced=" + replaced + " toast=" + JSON.stringify(toast) + " stacked=" + stacked + " stayed=" + stayed + " missingPassed=" + missingPassed,
+        ok: !!moved && kept && alone && peeked && visible && hidAgain && stacked && stayed && missingPassed,
+        detail: "moved=" + !!moved + " kept=" + !!kept + " sidebar peeked=" + peeked + " toasts visible beside it=" + visible + " hid again=" + hidAgain + " toast=" + JSON.stringify(toast) + " stacked=" + stacked + " stayed=" + stayed + " missingPassed=" + missingPassed,
+      }`,
+  },
+  {
+    name: "ctrl+shift+backtick opens the page in a new tab outside containers, and leaves a site that always opens in one alone",
+    body: String.raw`${READY}
+      const first = identities.getPublicIdentities()[0].userContextId
+      const url = "http://localhost:${LOCAL_PORT}/"
+      const open = async () => {
+        const tab = gBrowser.addTab(url, { triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(), userContextId: first })
+        gBrowser.selectedTab = tab
+        await until(() => tab.linkedBrowser?.currentURI?.spec === url)
+        return tab
+      }
+      const before = Services.prefs.getStringPref("zencast.config", "")
+      const tab = await open()
+      press("ctrl+shift+\u0060", document.documentElement)
+      const moved = await until(() => gBrowser.selectedTab !== tab && gBrowser.selectedTab.linkedBrowser?.currentURI?.spec === url && gBrowser.selectedTab, 3000).catch(() => null)
+      const out = moved?.userContextId === 0 && tab.isConnected
+      const toast = await until(() => toastText().includes("Opened in default") && toastText(), 2000).catch(() => toastText())
+      if (moved) gBrowser.removeTab(moved)
+      gBrowser.removeTab(tab)
+      const bound = await open()
+      try {
+        Services.prefs.setStringPref("zencast.config", JSON.stringify({ ...(before ? JSON.parse(before) : { version: 1 }), siteContainers: { localhost: first } }))
+        await sleep(100)
+        press("ctrl+shift+\u0060", document.documentElement)
+        const why = await until(() => toastText().includes("always opens in") && toastText(), 2000).catch(() => "")
+        const kept = bound.isConnected && gBrowser.selectedTab === bound
+        return { ok: out && toast.includes("Opened in default") && !!why && kept, detail: "opened outside=" + out + " toast=" + JSON.stringify(toast) + "; always-open site kept=" + kept + " toast=" + JSON.stringify(why) }
+      } finally {
+        if (before) Services.prefs.setStringPref("zencast.config", before)
+        else Services.prefs.clearUserPref("zencast.config")
+        if (bound.isConnected) gBrowser.removeTab(bound)
       }`,
   },
   {
@@ -629,34 +678,45 @@ const SCENARIOS: Scenario[] = [
       return { ok: isRoot && nested, detail: (isRoot ? "root folder" : "not root") + ", then " + (nested ? "subfolder inside it" : "folder outside it") }`,
   },
   {
-    name: "alt+shift+2 moves the tab to space 2, follows it, and shows a Zen toast",
+    name: "alt+2 moves the tab to space 2, follows it, and shows a Zen toast, but leaves an essential in place",
     body: String.raw`${READY}
       if (gZenWorkspaces.getWorkspaces().length < 2) await gZenWorkspaces.createAndSaveWorkspace("Second", undefined, true)
       const [first, target] = gZenWorkspaces.getWorkspaces()
       const tab = newTab()
       await sleep(50)
-      press("alt+shift+2", document.documentElement)
+      press("alt+2", document.documentElement)
       await until(() => tab.getAttribute("zen-workspace-id") === target.uuid)
       await until(() => gZenWorkspaces.activeWorkspace === target.uuid && gBrowser.selectedTab === tab, 4000)
-      const text = await until(() => toastText().includes("Moved to") && toastText(), 4000)
+      const text = await until(() => toastText().includes("Moved to " + target.name) && toastText(), 4000).catch(() => toastText())
       const ok = text.includes("Moved to " + target.name)
       gBrowser.removeTab(tab)
       await gZenWorkspaces.changeWorkspaceWithID(first.uuid)
-      return { ok, detail: "followed to " + target.name + "; toast: " + text }`,
+      const essential = newTab()
+      gZenPinnedTabManager.addToEssentials(essential)
+      gBrowser.selectedTab = essential
+      await sleep(50)
+      press("alt+2", document.documentElement)
+      const switched = await until(() => gZenWorkspaces.activeWorkspace === target.uuid, 3000).catch(() => false)
+      const stayed = essential.hasAttribute("zen-essential") && essential.getAttribute("zen-workspace-id") !== target.uuid
+      gBrowser.removeTab(essential)
+      await gZenWorkspaces.changeWorkspaceWithID(first.uuid)
+      return { ok: ok && !!switched && stayed, detail: "followed to " + target.name + "; toast: " + text + "; essential stayed=" + stayed + ", switched=" + !!switched }`,
   },
   {
-    name: "alt+2 switches to space 2, and alt+n passes through when space n does not exist",
+    name: "alt+shift+2 switches to space 2 without the tab, and alt+n passes through when space n does not exist",
     body: String.raw`${READY}
       if (gZenWorkspaces.getWorkspaces().length < 2) await gZenWorkspaces.createAndSaveWorkspace("Second", undefined, true)
       const spaces = gZenWorkspaces.getWorkspaces()
       await gZenWorkspaces.changeWorkspaceWithID(spaces[0].uuid)
-      press("alt+2", document.documentElement)
+      const tab = gBrowser.selectedTab
+      const home = tab.getAttribute("zen-workspace-id")
+      press("alt+shift+2", document.documentElement)
       const switched = await until(() => gZenWorkspaces.activeWorkspace === spaces[1].uuid, 3000).catch(() => false)
       const missing = spaces.length + 1
       const event = press("alt+" + missing, document.documentElement)
       const passed = !event.defaultPrevented
       await gZenWorkspaces.changeWorkspaceWithID(spaces[0].uuid)
-      return { ok: Boolean(switched) && passed, detail: (switched ? "switched to " + spaces[1].name : "did not switch") + "; alt+" + missing + (passed ? " passed through" : " was taken") }`,
+      return { ok: Boolean(switched) && passed && tab.getAttribute("zen-workspace-id") === home, detail: (switched ? "switched to " + spaces[1].name : "did not switch") + "; alt+" + missing + (passed ? " passed through" : " was taken") }`,
   },
   {
     name: "alt+2 over a focused page switches the space and Firefox's alt+2 select-tab key stays quiet",

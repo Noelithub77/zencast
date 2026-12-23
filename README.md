@@ -115,12 +115,13 @@ A site's own shortcuts win: on GitHub, `Ctrl+K` is GitHub's search. A key the pa
 | `Ctrl+Shift+,` | Zencast settings |
 | `Ctrl+B` | Bookmark the tab, or edit its bookmark |
 | `Ctrl+/` | Every Zencast key |
-| `Alt+1…9` | Switch to space 1…9 |
-| `Alt+Shift+1…9` | Move the tab to space 1…9 |
+| `Alt+1…9` | Move the tab to space 1…9 and follow it |
+| `Alt+Shift+1…9` | Switch to space 1…9 |
 | `Alt+P` | Pin or unpin the tab; `Alt+Shift+P` sets its pinned URL to the current URL |
 | `Ctrl+Shift+N` | New folder, or a subfolder of the current tab's folder |
 | `Alt+Shift+C` | Move the tab to a container; `Ctrl+Enter` takes its signed-in session along |
-| `Ctrl+Shift+1…9` | Move the tab to container 1…9 |
+| `Ctrl+Shift+1…9` | Open the page in a new tab in container 1…9 |
+| ``Ctrl+Shift+` `` | Open the page in a new tab outside every container |
 | `Alt+Shift+W` | Reset the tab's site data and history |
 | `Alt+S` | Past sessions |
 | `Alt+L` | Local dev servers |
@@ -150,7 +151,7 @@ These defaults are my own setup, built around how I use Zen, and some of them re
 
 | Key | Zen's own action, replaced |
 | --- | --- |
-| `Alt+1…9` | Select tab 1…9 on Linux (Zencast switches space, only while that space exists) |
+| `Alt+1…9` | Select tab 1…9 on Linux (Zencast moves the tab to that space, only while it exists) |
 | `Ctrl+K` | Focus web search |
 | `Ctrl+Shift+N` | New unsynced window |
 

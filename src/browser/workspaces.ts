@@ -18,6 +18,11 @@ export function moveTabToWorkspace(win: Window, tab: XULTab, id: string) {
 }
 
 /** Moves the tab and follows it: the space switches with Zen's animation and the tab stays selected. */
+/** Essentials and Zen's blank placeholder tab show in every space, so they can't be moved to one. */
+export function belongsToSpace(tab: XULTab): boolean {
+  return !tab.hasAttribute("zen-essential") && !tab.hasAttribute("zen-empty-tab")
+}
+
 export async function moveTabAndFollow(win: Window, tab: XULTab, id: string) {
   moveTabToWorkspace(win, tab, id)
   await switchWorkspace(win, id)

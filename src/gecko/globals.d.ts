@@ -179,6 +179,12 @@ declare global {
     showToast(l10nId: string, options?: ZenToastOptions): Promise<void>
   }
 
+  interface ZenCompactModeManager {
+    /** Whether compact mode, which hides the sidebar, is on. */
+    readonly preference: boolean
+    flashSidebar(duration?: number): void
+  }
+
   interface DOMLocalization {
     setAttributes(element: Element, id: string, args?: Record<string, string>): void
     addResourceIds(ids: string[]): void
@@ -643,6 +649,7 @@ declare global {
     gZenFolders: ZenFolders
     gZenPinnedTabManager: ZenPinnedTabManager
     gZenUIManager: ZenUIManager
+    gZenCompactModeManager: ZenCompactModeManager
     openPreferences(pane?: string): void
     /** Runs a XUL edit command such as "cmd_copy" on the focused element. */
     goDoCommand(command: string): void
